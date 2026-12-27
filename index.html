@@ -695,8 +695,54 @@
         const m = ((abs - d) * 60).toFixed(2);
         return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`;
       }
+function aktualizujMojaLodz() {
+        if (!map || !map.getStyle()) return;
+        const kurs = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? liveHdg
+          : (liveCog !== "---" ? parseFloat(liveCog) : 0);
+
+        const geo = {
+          type: "FeatureCollection",
+          features: [{
+            type: "Feature",
+            geometry: { type: "Point", coordinates: userCoords },
+            properties: { kurs: kurs }
+          }]
+        };
+
+        const src = map.getSource("moja-lodz");
+        if (src) {
+          src.setData(geo);
+        } else {
+          if (!map.hasImage("strzalka")) {
+            map.addImage("strzalka", narysujStrzalke(), { sdf: true });
+          }
+          map.addSource("moja-lodz", { type: "geojson", data: geo });
+          map.addLayer({
+            id: "moja-lodz-ikona",
+            type: "symbol",
+            source: "moja-lodz",
+            layout: {
+              "icon-image": "strzalka",
+              "icon-size": 0.45,
+              "icon-rotate": ["get", "kurs"],
+              "icon-rotation-alignment": "map",
+              "icon-allow-overlap": true,
+              "icon-ignore-placement": true
+            },
+            paint: {
+              "icon-color": "#0066ff",
+              "icon-halo-color": "#ffffff",
+              "icon-halo-width": 1.8
+            }
+          });
+        }
+      }
+
+      map.on("style.load", aktualizujMojaLodz);
 
       window.centerGPS = function() {
+        aktualizujMojaLodz();
         map.flyTo({ center: userCoords, zoom: 13 });
       };
 
@@ -710,6 +756,7 @@
         if (hudCog) hudCog.textContent = `${val}°`;
         const instCog = document.getElementById("inst-cog");
         if (instCog) instCog.textContent = `${val}°`;
+        aktualizujMojaLodz();
       }
 
       function handleCompassOrientation(ev) {
@@ -785,3 +832,4 @@
   </script>
 </body>
 </html>
+     
