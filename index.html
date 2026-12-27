@@ -190,6 +190,45 @@
 
     body.night-vision { filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.65) contrast(1.18); }
     .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
+/* >>> START: WX 48H DRAWER STRIP >>> */
+    .wx48-strip {
+      background: var(--surf);
+      border: 1px solid var(--brd);
+      border-radius: 16px;
+      padding: 10px 8px;
+      margin-bottom: 10px;
+    }
+    .wx48-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--dim);
+      padding: 0 4px 6px 4px;
+    }
+    .wx48-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+      text-align: center;
+    }
+    .wx48-col {
+      background: var(--bg);
+      border: 1px solid var(--brd);
+      border-radius: 12px;
+      padding: 6px 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .wx48-time { font-size: 10px; font-weight: 800; color: var(--dim); }
+    .wx48-ico { font-size: 16px; line-height: 1.1; }
+    .wx48-temp { font-size: 12px; font-weight: 800; color: var(--txt); font-variant-numeric: tabular-nums; }
+    .wx48-wind { font-size: 10px; font-weight: 700; color: #334155; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .wx48-wave { font-size: 10px; font-weight: 700; color: var(--blue); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    /* <<< END: WX 48H DRAWER STRIP <<< */
+  
   </style>
 </head>
 <body>
@@ -700,6 +739,7 @@
 
         if (modId === "okno-pogodowe") {
           window.renderZatokaWaveStrip(body);
+          window.renderWx48Strip(body);
         }
 
         drawer.classList.remove("minimized");
