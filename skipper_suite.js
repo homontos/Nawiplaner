@@ -365,10 +365,11 @@ ${rteptsXml}
         <button id="rp-calc" class="sk-btn-pri" style="flex:1;">Oblicz trasę</button>
         <button id="rp-gpx" class="sk-btn-sec" title="Pobierz plik GPX">📥 GPX</button>
         <button id="rp-fp-tgl" class="sk-btn-sec" title="Karta Bezpieczeństwa">📋 Float Plan</button>
+        <button id="rp-nav" class="sk-btn-pri" style="padding:8px 10px;white-space:nowrap;" title="Nawiguj po trasie">🧭 Nawiguj</button>
         <button id="rp-clr" class="sk-btn-sec" title="Wyczyść">✕</button>
       </div>
 
-      <div id="rp-fp-box" style="display:none;" class="sk-card">
+<div id="rp-fp-box" style="display:none;" class="sk-card">
         <div class="sk-card-hdr"><span>📋 Karta Bezpieczeństwa (Float Plan)</span><span style="font-size:9px;color:#51cf66;">SMS / WhatsApp</span></div>
         <div style="display:grid;grid-template-columns:1.5fr 0.7fr;gap:4px;margin-bottom:4px;">
           <div><span class="sk-lbl">Jednostka (nazwa / opis)</span><input id="fp-boat" class="sk-inp" placeholder="np. Jacht białoczerwony 7m" value="${savedBoat}"></div>
@@ -455,7 +456,7 @@ ${rteptsXml}
         `W razie braku kontaktu po planowanym czasie powrotu dzwoń na SAR Morski: +48 58 620 55 51 lub 984.`;
     }
 
-        box.querySelector('#rp-fp-tgl').onclick = () => {
+    box.querySelector('#rp-fp-tgl').onclick = () => {
       fpBox.style.display = fpBox.style.display === 'none' ? 'block' : 'none';
     };
 
@@ -477,6 +478,26 @@ ${rteptsXml}
         return;
       }
       exportRouteGPX(wps);
+    };
+
+    box.querySelector('#rp-nav').onclick = () => {
+      if (wps.length < 2) {
+        alertsEl.innerHTML = `<div class="sk-card" style="color:#ff922b;padding:5px 8px;">⚠️ Wyznacz min. 2 punkty trasy na mapie.</div>`;
+        return;
+      }
+      const stats = getRouteStats();
+      drawRoute(mapa);
+      renderLegs();
+      window.__orcaActiveRoute = {
+        wps: wps.map(p => [p[0], p[1]]),
+        legs: stats.legs,
+        totalDist: stats.totalDist,
+        spd: stats.spd,
+        activeLegIdx: 0
+      };
+      if (typeof window.openInstruments === 'function') {
+        window.openInstruments({ navMode: true });
+      }
     };
 
     function updateFuel(totalDist, spd) {
