@@ -808,11 +808,12 @@ ${rteptsXml}
 
         bodyEl.querySelector('#ow-t').textContent = `${ta != null ? ta.toFixed(0) + '°' : '–'} / ${tw != null ? tw.toFixed(1) + '°' : '–'}`;
 
-        const hp = hypothermiaInfo(tw);
-        bodyEl.querySelector('#ow-hypo').innerHTML = `
-          <div class="sk-card-hdr" style="margin-bottom:2px;"><span>Hipotermia (woda ${tw != null ? tw.toFixed(1) + '°C' : '–'})</span><span style="color:${hp.col};font-size:10px;">${hp.unc}</span></div>
-          <div style="font-size:10px;color:#ffffff;">Przytomność: <b style="color:${hp.col};">${hp.unc}</b> · Przeżycie: <b>${hp.surv}</b></div>
-          <div style="font-size:10px;color:#b0b8c4;margin-top:2px;">${hp.desc}</div>
+const hp = hypothermiaInfo(tw);
+        const hypoEl = bodyEl.querySelector('#ow-hypo');
+        hypoEl.style.padding = '5px 8px';
+        hypoEl.innerHTML = `
+          <div class="sk-card-hdr" style="margin-bottom:2px;font-size:11px;"><span>Hipotermia (woda ${tw != null ? tw.toFixed(1) + '°C' : '–'})</span><span style="color:${hp.col};font-size:10px;">${hp.unc}</span></div>
+          <div style="font-size:10px;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Przytomność: <b style="color:${hp.col};">${hp.unc}</b> · Przeżycie: <b>${hp.surv}</b></div>
         `;
       }
 
