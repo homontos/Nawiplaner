@@ -695,11 +695,13 @@
         const m = ((abs - d) * 60).toFixed(2);
         return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`;
       }
-function aktualizujMojaLodz() {
-        if (!map || !map.getStyle()) return;
+let lastDrawnKurs = null;
+
+      function aktualizujMojaLodz() {
+        if (!map || !map.isStyleLoaded()) return;
         const kurs = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
-          ? liveHdg
-          : (liveCog !== "---" ? parseFloat(liveCog) : 0);
+          ? Math.round(liveHdg)
+          : (liveCog !== "---" ? Math.round(parseFloat(liveCog)) : 0);
 
         const geo = {
           type: "FeatureCollection",
@@ -711,9 +713,7 @@ function aktualizujMojaLodz() {
         };
 
         const src = map.getSource("moja-lodz");
-        if (src) {
-          src.setData(geo);
-        } else {
+        if (!src) {
           if (!map.hasImage("strzalka")) {
             map.addImage("strzalka", narysujStrzalke(), { sdf: true });
           }
@@ -725,7 +725,7 @@ function aktualizujMojaLodz() {
             layout: {
               "icon-image": "strzalka",
               "icon-size": 0.45,
-              "icon-rotate": ["get", "kurs"],
+              "icon-rotate": kurs,
               "icon-rotation-alignment": "map",
               "icon-allow-overlap": true,
               "icon-ignore-placement": true
@@ -736,10 +736,22 @@ function aktualizujMojaLodz() {
               "icon-halo-width": 1.8
             }
           });
+          lastDrawnKurs = kurs;
+          return;
+        }
+
+        src.setData(geo);
+
+        if (map.getLayer("moja-lodz-ikona") && kurs !== lastDrawnKurs) {
+          map.setLayoutProperty("moja-lodz-ikona", "icon-rotate", kurs);
+          lastDrawnKurs = kurs;
         }
       }
 
-      map.on("style.load", aktualizujMojaLodz);
+      map.on("style.load", () => {
+        lastDrawnKurs = null;
+        aktualizujMojaLodz();
+      });
 
       window.centerGPS = function() {
         enablePhoneCompass();
