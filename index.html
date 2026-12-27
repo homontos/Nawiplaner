@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NawiPlaner" />
+  <link rel="manifest" href="manifest.json" />
+  <title>NawiPlaner — Kokpit Morski</title>
+
+  <link href="https://unpkg.com" rel="stylesheet" />
+  <script src="https://unpkg.com"></script>
+
+  <style>
+    :root {
+      --bg-cockpit: rgba(15, 23, 42, 0.94);
+      --bg-card: rgba(30, 41, 59, 0.85);
+      --bg-btn: rgba(51, 65, 85, 0.75);
+      --border-ui: rgba(148, 163, 184, 0.22);
+      --text-main: #f8fafc;
+      --text-dim: #94a3b8;
+      --accent: #38bdf8;
+      --accent-active: #0284c7;
+      --danger: #ef4444;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text-main);
+    }
+
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+
+    /* Ukrycie starego huba ze skipper_suite.js przy zachowaniu kompatybilności DOM */
+    #btn-skipper-hub, #sk-sub { display: none !important; }
+    #lewa { position: fixed; top: 0; left: 0; width: 0; height: 0; overflow: visible; z-index: 25; }
+    #sk-rec-fab {
+      top: calc(54px + var(--safe-top)) !important;
+      left: 12px !important;
+      right: auto !important;
+      bottom: auto !important;
+      z-index: 25 !important;
+    }
+
+    /* GÓRNY PASEK TELEMETRYCZNY */
+    #top-bar {
+      position: fixed; top: 0; left: 0; right: 0;
+      padding: calc(6px + var(--safe-top)) 10px 6px 10px;
+      min-height: calc(44px + var(--safe-top));
+      background: var(--bg-cockpit);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-ui);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      z-index: 30;
+    }
+    .tele-group { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+    .tele-box { display: flex; flex-direction: column; line-height: 1.1; }
+    .tele-lbl { font-size: 9px; text-transform: uppercase; color: var(--text-dim); letter-spacing: 0.4px; }
+    .tele-val { font-size: 12px; font-weight: 700; color: var(--text-main); }
+    .tele-pos { font-size: 11px; font-weight: 600; color: var(--accent); }
+
+    .top-actions { display: flex; align-items: center; gap: 5px; }
+    .pill-btn {
+      background: var(--bg-btn); border: 1px solid var(--border-ui);
+      color: var(--text-main); border-radius: 8px;
+      padding: 6px 8px; font-size: 11px; font-weight: 700;
+      cursor: pointer; transition: 0.15s;
+    }
+    .pill-btn.active { background: var(--accent-active); border-color: var(--accent); color: #fff; }
+    .pill-btn.night-on { background: #7f1d1d; border-color: #ef4444; color: #fecaca; }
+
+    /* DOLNY KOKPIT ORCA */
+    #orca-dock {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      padding: 8px 12px calc(10px + var(--safe-bottom)) 12px;
+      background: var(--bg-cockpit);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border-ui);
+      border-radius: 18px 18px 0 0;
+      z-index: 30;
+      transition: transform 0.25s ease;
+    }
+    #orca-dock.hidden-dock { transform: translateY(105%); }
+
+    .wx-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: var(--bg-card); border: 1px solid var(--border-ui);
+      border-radius: 12px; padding: 7px 10px; margin-bottom: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .wx-cell { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .wx-cell .lbl { font-size: 9px; color: var(--text-dim); text-transform: uppercase; }
+    .wx-cell .val { font-size: 12px; font-weight: 700; margin-top: 1px; }
+
+    .orca-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
+    }
+    .orca-tile {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; padding: 9px 4px;
+      background: var(--bg-card); border: 1px solid var(--border-ui);
+      border-radius: 12px; color: var(--text-main);
+      cursor: pointer; transition: transform 0.1s, background 0.15s;
+    }
+    .orca-tile:active { transform: scale(0.96); background: var(--accent-active); }
+    .orca-tile.mob-tile { border-color: rgba(239, 68, 68, 0.55); background: rgba(127, 29, 29, 0.45); }
+    .orca-ico { font-size: 18px; line-height: 1; }
+    .orca-name { font-size: 11px; font-weight: 600; letter-spacing: 0.1px; }
+
+    /* WYSUWANA SZUFLADA MODUŁÓW */
+    #orca-drawer {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      height: 76vh; max-height: 82vh;
+      background: #0f172a;
+      border-top: 1px solid var(--border-ui);
+      border-radius: 18px 18px 0 0;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.65);
+      z-index: 40;
+      display: flex; flex-direction: column;
+      transform: translateY(105%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #orca-drawer.open { transform: translateY(0); }
+    #orca-drawer.open.minimized { transform: translateY(calc(100% - 54px - var(--safe-bottom))); }
+
+    .dr-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; min-height: 52px;
+      background: #1e293b; border-bottom: 1px solid var(--border-ui);
+      border-radius: 18px 18px 0 0; flex-shrink: 0;
+    }
+    .dr-title { font-size: 14px; font-weight: 700; color: var(--text-main); }
+    .dr-controls { display: flex; gap: 6px; }
+    .dr-btn {
+      background: #334155; border: 1px solid var(--border-ui);
+      color: #f8fafc; border-radius: 8px; padding: 6px 10px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .dr-btn.close { background: #991b1b; border-color: #ef4444; }
+
+    #dr-body {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 12px 14px calc(24px + var(--safe-bottom)) 14px;
+      color: #f8fafc;
+    }
+
+    /* TRYB NOCNY (NIGHT VISION) */
+    body.night-vision {
+      filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.68) contrast(1.15);
+    }
+    .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="lewa"></div>
+
+  <!-- GÓRNY PASEK TELEMETRYCZNY -->
+  <header id="top-bar">
+    <div class="tele-group">
+      <div class="tele-box">
+        <span class="tele-lbl">Pozycja GPS</span>
+        <span class="tele-pos" id="hud-pos">54°33.0'N 018°39.0'E</span>
+      </div>
+      <div class="tele-box">
+        <span class="tele-lbl">SOG</span>
+        <span class="tele-val" id="hud-sog">0.0 kt</span>
+      </div>
+      <div class="tele-box">
+        <span class="tele-lbl">COG</span>
+        <span class="tele-val" id="hud-cog">---°</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="pill-btn active" id="btn-ais" onclick="toggleAIS()">AIS</button>
+      <button class="pill-btn active" id="btn-bhmw" onclick="toggleBHMW()">BHMW</button>
+      <button class="pill-btn" id="btn-night" onclick="toggleNight()">🔴 Noc</button>
+      <button class="pill-btn" id="btn-gps" onclick="centerGPS()">📍</button>
+    </div>
+  </header>
+
+  <!-- DOLNY KOKPIT ORCA -->
+  <section id="orca-dock">
+    <div class="wx-strip" id="wx-strip" onclick="refreshWeather()">
+      <div class="wx-cell">
+        <span class="lbl">Wiatr / Porywy</span>
+        <span class="val" id="wx-wind">-- / -- kt</span>
+      </div>
+      <div class="wx-cell">
+        <span class="lbl">Fala / Okres</span>
+        <span class="val" id="wx-wave">-- m / -- s</span>
+      </div>
+      <div class="wx-cell">
+        <span class="lbl">Temp. Pow / Woda</span>
+        <span class="val" id="wx-temp">--° / --°C</span>
+      </div>
+    </div>
+
+    <div class="orca-grid">
+      <button class="orca-tile" onclick="openModule('planer-rejsu', '🧭 Planer Rejsu')">
+        <span class="orca-ico">🧭</span>
+        <span class="orca-name">Planer Rejsu</span>
+      </button>
+      <button class="orca-tile" onclick="openModule('logbook', '📓 Logbook GPS')">
+        <span class="orca-ico">📓</span>
+        <span class="orca-name">Logbook</span>
+      </button>
+      <button class="orca-tile mob-tile" onclick="openModule('mob-mayday', '🆘 MOB / MAYDAY')">
+        <span class="orca-ico">🆘</span>
+        <span class="orca-name">MOB / MAYDAY</span>
+      </button>
+
+      <button class="orca-tile" onclick="openModule('sar-drift', '🚁 Dryf SAR')">
+        <span class="orca-ico">🚁</span>
+        <span class="orca-name">Dryf SAR</span>
+      </button>
+      <button class="orca-tile" onclick="openModule('okno-pogodowe', '🌊 Okno Pogodowe')">
+        <span class="orca-ico">🌊</span>
+        <span class="orca-name">Pogoda 48h</span>
+      </button>
+      <button class="orca-tile" onclick="openModule('porty-pl', '⚓ Porty PL')">
+        <span class="orca-ico">⚓</span>
+        <span class="orca-name">Porty PL</span>
+      </button>
+
+      <button class="orca-tile" onclick="openModule('colreg-lights', '🚦 Światła COLREG')">
+        <span class="orca-ico">🚦</span>
+        <span class="orca-name">COLREG / IALA</span>
+      </button>
+      <button class="orca-tile" onclick="openModule('nav-calc', '📐 Kalkulator Nav')">
+        <span class="orca-ico">📐</span>
+        <span class="orca-name">Kalkulator</span>
+      </button>
+      <button class="orca-tile" onclick="openModule('anchor-watch', '⛓️ Alarm Kotwiczny')">
+        <span class="orca-ico">⛓️</span>
+        <span class="orca-name">Kotwica</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- WYSUWANA SZUFLADA MODUŁÓW -->
+  <aside id="orca-drawer">
+    <div class="dr-header">
+      <span class="dr-title" id="dr-title">Moduł</span>
+      <div class="dr-controls">
+        <button class="dr-btn" id="dr-min-btn" onclick="toggleMinimizeDrawer()">🔽 Mapa</button>
+        <button class="dr-btn close" onclick="closeDrawer()">✕</button>
+      </div>
+    </div>
+    <div id="dr-body"></div>
+  </aside>
+
+  <!-- TWOJE GOTOWE SKRYPTY -->
+  <script src="baltyk.js"></script>
+  <script src="flota_cieni.js"></script>
+  <script src="sar_dryf.js"></script>
+  <script src="skipper_suite.js"></script>
