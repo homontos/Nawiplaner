@@ -124,8 +124,8 @@
     .sb-item:active { background: var(--surf); }
     .sb-item svg { width: 20px; height: 20px; stroke: var(--txt); fill: none; stroke-width: 1.9; flex-shrink: 0; }
 
-    #orca-drawer {
-      position: fixed; left: 0; right: 0; bottom: calc(64px + var(--sb)); height: 58vh; max-height: 72vh;
+   #orca-drawer {
+      position: fixed; left: 0; right: 0; bottom: calc(64px + var(--sb)); height: 50vh; max-height: 50vh;
       background: var(--bg); border-top: 1px solid var(--brd);
       border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
       z-index: 40; display: flex; flex-direction: column;
@@ -133,6 +133,7 @@
     }
     #orca-drawer.open { transform: translateY(0); }
     #orca-drawer.open.minimized { transform: translateY(calc(100% - 56px)); }
+    #orca-drawer[data-mod="okno-pogodowe"] { height: 50vh; max-height: 50vh; }
     .dr-grab { width: 36px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 8px auto 2px auto; }
     .dr-header {
       display: flex; align-items: center; justify-content: space-between;
@@ -145,8 +146,13 @@
       border-radius: 10px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
     .dr-btn.close { background: #fee2e2; border-color: #fecaca; color: #dc2626; }
-    #dr-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 24px 16px; }
-
+    #dr-body {
+      flex: 1 1 auto; min-height: 0; overflow-y: scroll; scrollbar-gutter: stable;
+      -webkit-overflow-scrolling: touch; padding: 8px 14px 8px 14px;
+    }
+    #dr-body::-webkit-scrollbar { width: 6px; }
+    #dr-body::-webkit-scrollbar-track { background: transparent; }
+    #dr-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.7); border-radius: 999px; }
     .inst-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .inst-box { background: var(--surf); border: 1px solid var(--brd); border-radius: 16px; padding: 14px; text-align: center; }
     .inst-box.wide { grid-column: span 2; }
@@ -769,7 +775,7 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
       window.openModule = function(modId, fallbackTitle) {
         document.getElementById("layers-pop").classList.remove("open");
         document.getElementById("rec-pop").classList.remove("open");
-       const mods = window.SKIPPER_MODULES || [];
+const mods = window.SKIPPER_MODULES || [];
         const mod = mods.find(m => m.id === modId);
         const body = document.getElementById("dr-body");
         const titleEl = document.getElementById("dr-title");
@@ -778,6 +784,8 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
         if (activeMod && typeof activeMod.onClose === "function") {
           try { activeMod.onClose(map); } catch (e) {}
         }
+
+        if (drawer) drawer.setAttribute("data-mod", modId || "");
 
         body.innerHTML = "";
         titleEl.textContent = (modId === "okno-pogodowe")
@@ -793,7 +801,7 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
           body.innerHTML = "<p style='color:#64748b'>Ładowanie modułu...</p>";
         }
 
-if (modId === "okno-pogodowe") {
+        if (modId === "okno-pogodowe") {
           wxSelectedCoords = null;
           window.renderWx48Strip(body);
 
@@ -808,18 +816,6 @@ if (modId === "okno-pogodowe") {
                 }
               }
             });
-
-            const slider = body.querySelector('input[type="range"]');
-            if (slider) {
-              const tilesGrid = Array.from(body.querySelectorAll("div")).find((el) =>
-                /wiatr\s*\/\s*porywy/i.test(el.textContent || "") &&
-                /fala\s*\/\s*okres/i.test(el.textContent || "") &&
-                el.children.length >= 3
-              );
-              if (tilesGrid && tilesGrid.parentElement) {
-                tilesGrid.insertAdjacentElement("afterend", slider);
-              }
-            }
           }, 80);
         }
 
@@ -827,6 +823,7 @@ if (modId === "okno-pogodowe") {
         drawer.classList.add("open");
         document.getElementById("dr-min-btn").textContent = "Mapa";
       };
+
       window.openInstruments = function() {
         document.getElementById("layers-pop").classList.remove("open");
         document.getElementById("rec-pop").classList.remove("open");
@@ -865,6 +862,7 @@ if (modId === "okno-pogodowe") {
           </div>
         `;
         const drawer = document.getElementById("orca-drawer");
+        if (drawer) drawer.setAttribute("data-mod", "instruments");
         drawer.classList.remove("minimized");
         drawer.classList.add("open");
         document.getElementById("dr-min-btn").textContent = "Mapa";
@@ -877,6 +875,7 @@ if (modId === "okno-pogodowe") {
         if (elementDOM instanceof Node) body.appendChild(elementDOM);
         else if (typeof elementDOM === "string") body.innerHTML = elementDOM;
         const drawer = document.getElementById("orca-drawer");
+        if (drawer) drawer.setAttribute("data-mod", "details");
         drawer.classList.remove("minimized");
         drawer.classList.add("open");
       };
