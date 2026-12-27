@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NawiPlaner" />
+  <link rel="manifest" href="manifest.json" />
+  <title>NawiPlaner</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surf: #f8fafc;
+      --brd: rgba(15, 23, 42, 0.1);
+      --txt: #0f172a;
+      --dim: #64748b;
+      --blue: #0066ff;
+      --red: #ef4444;
+      --shd: 0 4px 16px rgba(15, 23, 42, 0.14);
+      --st: env(safe-area-inset-top, 0px);
+      --sb: env(safe-area-inset-bottom, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #e2e8f0; color: var(--txt);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    }
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    #btn-skipper-hub, #sk-sub, #legenda, #btn-nawig, #btn-flota-cieni { display: none !important; }
+    #lewa { position: fixed; top: 0; left: 0; width: 0; height: 0; overflow: visible; z-index: 25; }
+
+    .orca-fab {
+      position: fixed; width: 46px; height: 46px; border-radius: 50%;
+      background: var(--bg); border: 1px solid var(--brd); box-shadow: var(--shd);
+      color: var(--txt); display: flex; align-items: center; justify-content: center;
+      cursor: pointer; z-index: 25;
+    }
+    .orca-fab:active { transform: scale(0.94); }
+    #fab-menu { top: calc(12px + var(--st)); left: 14px; }
+    #fab-layers { top: calc(12px + var(--st)); right: 14px; }
+    #fab-gps { bottom: calc(78px + var(--sb)); right: 14px; }
+
+    #sk-rec-fab {
+      top: calc(14px + var(--st)) !important; left: 68px !important;
+      right: auto !important; bottom: auto !important;
+      background: #ffffff !important; color: #0f172a !important;
+      border: 1px solid var(--brd) !important; box-shadow: var(--shd) !important;
+      padding: 9px 14px !important; font-size: 13px !important; z-index: 25 !important;
+    }
+
+    #layers-pop {
+      position: fixed; top: calc(66px + var(--st)); right: 14px; width: 195px;
+      background: var(--bg); border-radius: 16px; border: 1px solid var(--brd);
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18); padding: 6px;
+      z-index: 35; display: none; flex-direction: column; gap: 2px;
+    }
+    #layers-pop.open { display: flex; }
+    .lp-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 600;
+      cursor: pointer; background: transparent; border: none; color: var(--txt);
+    }
+    .lp-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: #e2e8f0; color: #475569; }
+    .lp-badge.on { background: #dbeafe; color: var(--blue); }
+    .lp-badge.red { background: #fee2e2; color: #dc2626; }
+    #hud-pill {
+      position: fixed; bottom: calc(78px + var(--sb)); left: 14px; height: 46px;
+      background: var(--bg); border: 1px solid var(--brd); border-radius: 23px;
+      box-shadow: var(--shd); padding: 4px 14px 4px 5px;
+      display: flex; align-items: center; gap: 10px; z-index: 25;
+      font-variant-numeric: tabular-nums;
+    }
+    #btn-mob-pill {
+      height: 36px; padding: 0 13px; border-radius: 18px; border: none;
+      background: var(--red); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer;
+    }
+    .hud-val { font-size: 15px; font-weight: 800; color: var(--txt); }
+    .hud-sep { width: 1px; height: 18px; background: #e2e8f0; }
+
+    #orca-tabbar {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      padding: 6px 10px calc(8px + var(--sb)) 10px;
+      background: var(--bg); border-top: 1px solid var(--brd);
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; z-index: 30;
+    }
+    .tab-item {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; padding: 6px 4px; border-radius: 12px; border: none;
+      background: transparent; color: var(--txt); cursor: pointer;
+    }
+    .tab-item svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.9; }
+    .tab-item span { font-size: 11px; font-weight: 600; }
+    .tab-item.primary { background: var(--blue); color: #ffffff; }
+    .tab-item.active:not(.primary) { background: #eff6ff; color: var(--blue); }
+
+    #side-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 45; display: none; }
+    #side-backdrop.open { display: block; }
+    #orca-sidebar {
+      position: fixed; top: 0; bottom: 0; left: 0; width: 270px; max-width: 80vw;
+      background: var(--bg); z-index: 50;
+      padding: calc(18px + var(--st)) 14px calc(20px + var(--sb)) 14px;
+      display: flex; flex-direction: column;
+      transform: translateX(-105%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 8px 0 30px rgba(15, 23, 42, 0.16);
+    }
+    #orca-sidebar.open { transform: translateX(0); }
+    .sb-head {
+      display: flex; align-items: center; gap: 10px; padding: 12px;
+      background: var(--surf); border: 1px solid var(--brd); border-radius: 14px; margin-bottom: 12px;
+    }
+    .sb-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+    .sb-item {
+      display: flex; align-items: center; gap: 12px; padding: 13px 12px;
+      border-radius: 12px; border: none; background: transparent;
+      color: var(--txt); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer;
+    }
+    .sb-item:active { background: var(--surf); }
+    .sb-item svg { width: 20px; height: 20px; stroke: var(--txt); fill: none; stroke-width: 1.9; flex-shrink: 0; }
+
+    #orca-drawer {
+      position: fixed; left: 0; right: 0; bottom: 0; height: 62vh; max-height: 78vh;
+      background: var(--bg); border-top: 1px solid var(--brd);
+      border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
+      z-index: 40; display: flex; flex-direction: column;
+      transform: translateY(105%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #orca-drawer.open { transform: translateY(0); }
+    #orca-drawer.open.minimized { transform: translateY(calc(100% - 56px - var(--sb))); }
+    .dr-grab { width: 36px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 8px auto 2px auto; }
+    .dr-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 16px 10px 16px; border-bottom: 1px solid var(--brd); flex-shrink: 0;
+    }
+    .dr-title { font-size: 15px; font-weight: 700; color: var(--txt); }
+    .dr-controls { display: flex; gap: 6px; }
+    .dr-btn {
+      background: var(--surf); border: 1px solid var(--brd); color: var(--txt);
+      border-radius: 10px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .dr-btn.close { background: #fee2e2; border-color: #fecaca; color: #dc2626; }
+    #dr-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px calc(24px + var(--sb)) 16px; }
+
+    .inst-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .inst-box { background: var(--surf); border: 1px solid var(--brd); border-radius: 16px; padding: 14px; text-align: center; }
+    .inst-box.wide { grid-column: span 2; }
+    .inst-lbl { font-size: 11px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: 0.5px; }
+    .inst-num { font-size: 30px; font-weight: 800; color: var(--txt); margin: 4px 0 2px 0; font-variant-numeric: tabular-nums; }
+    .inst-unit { font-size: 12px; font-weight: 600; color: var(--dim); }
+
+    #dr-body .sk-card { background: #f8fafc !important; border: 1px solid #e2e8f0 !important; border-radius: 12px !important; color: #0f172a !important; }
+    #dr-body .sk-card-hdr { color: #0f172a !important; border-bottom: 1.5px solid var(--blue) !important; }
+    #dr-body .sk-lbl { color: #475569 !important; }
+    #dr-body .sk-inp, #dr-body .sk-sel { background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; border-radius: 8px !important; height: 34px !important; font-size: 14px !important; }
+    #dr-body .sk-btn-pri { background: var(--blue) !important; border-color: var(--blue) !important; color: #ffffff !important; border-radius: 8px !important; padding: 8px 12px !important; font-size: 12px !important; }
+    #dr-body .sk-btn-sec, #dr-body .sk-tab { background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; border-radius: 8px !important; }
+    #dr-body .sk-tab.active { background: var(--blue) !important; border-color: var(--blue) !important; color: #ffffff !important; }
+    #dr-body [style*="color:#ffffff"], #dr-body [style*="color:#fff"] { color: #0f172a !important; }
+    #dr-body .sk-btn-pri, #dr-body .sk-tab.active { color: #ffffff !important; }
+    #dr-body [style*="color:#b0b8c4"] { color: #475569 !important; }
+    #dr-body [style*="background:#14171f"], #dr-body [style*="background:#0d1017"] { background: #ffffff !important; border-color: #e2e8f0 !important; }
+
+    body.night-vision { filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.65) contrast(1.18); }
+    .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="lewa"></div>
+  <div id="legenda"></div>
+
+  <!-- PŁYWAJĄCE PRZYCISKI NA MAPIE -->
+  <button class="orca-fab" id="fab-menu" onclick="window.toggleSidebar()" aria-label="Menu">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="14" y2="17"/></svg>
+  </button>
+
+  <button class="orca-fab" id="fab-layers" onclick="window.toggleLayersPop()" aria-label="Warstwy">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+  </button>
+
+  <button class="orca-fab" id="fab-gps" onclick="window.centerGPS()" aria-label="Moja pozycja">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+  </button>
+
+  <!-- POPOVER WARSTW (PRAWY GÓRNY RÓG) -->
+  <div id="layers-pop">
+    <button class="lp-row" onclick="window.toggleAIS()"><span>Statki AIS</span><span class="lp-badge on" id="badge-ais">ON</span></button>
+    <button class="lp-row" onclick="window.toggleBHMW()"><span>Strefy BHMW</span><span class="lp-badge on" id="badge-bhmw">ON</span></button>
+    <button class="lp-row" onclick="window.toggleNight()"><span>Tryb nocny</span><span class="lp-badge" id="badge-night">OFF</span></button>
+  </div>
+
+  <!-- LEWA DOLNA PIGUŁKA TELEMETRII + SOS -->
+  <div id="hud-pill">
+    <button id="btn-mob-pill" onclick="window.openModule('mob-mayday', 'MOB / MAYDAY')">SOS</button>
+    <span class="hud-val" id="hud-sog">0.0 kt</span>
+    <span class="hud-sep"></span>
+    <span class="hud-val" id="hud-cog">---°</span>
+  </div>
+
+  <!-- DOLNY PASEK NAWIGACYJNY (4 IKONY ORCA) -->
+  <nav id="orca-tabbar">
+    <button class="tab-item primary" onclick="window.openModule('planer-rejsu', 'Planer Rejsu')">
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+      <span>Trasa</span>
+    </button>
+    <button class="tab-item" onclick="window.openModule('porty-pl', 'Porty PL')">
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>
+      <span>Porty</span>
+    </button>
+    <button class="tab-item" onclick="window.openModule('okno-pogodowe', 'Pogoda 48h')">
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+      <span>Pogoda</span>
+    </button>
+    <button class="tab-item" onclick="window.openInstruments()">
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>Zegary</span>
+    </button>
+  </nav>
+
+  <!-- PANEL BOCZNY (MENU ≡) -->
+  <div id="side-backdrop" onclick="window.toggleSidebar(false)"></div>
+  <aside id="orca-sidebar">
+    <div class="sb-head">
+      <div style="width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid var(--brd);display:flex;align-items:center;justify-content:center;font-size:18px;">⛵</div>
+      <div>
+        <div style="font-size:15px;font-weight:800;">NawiPlaner</div>
+        <div style="font-size:11px;color:var(--dim);">Zatoka Gdańska · ENC</div>
+      </div>
+    </div>
+    <div class="sb-list">
+      <button class="sb-item" onclick="window.sbSelect('logbook', 'Logbook GPS')">
+        <svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>Logbook</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('sar-drift', 'Dryf SAR')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+        <span>Dryf SAR</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('colreg-lights', 'COLREG / IALA')">
+        <svg viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+        <span>COLREG / IALA</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('nav-calc', 'Kalkulator Nav')">
+        <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/></svg>
+        <span>Kalkulator</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('anchor-watch', 'Alarm Kotwiczny')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>
+        <span>Alarm Kotwiczny</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- DOLNA SZUFLADA NARZĘDZI -->
+  <aside id="orca-drawer">
+    <div class="dr-grab"></div>
+    <div class="dr-header">
+      <span class="dr-title" id="dr-title">Narzędzie</span>
+      <div class="dr-controls">
+        <button class="dr-btn" id="dr-min-btn" onclick="window.toggleMinimizeDrawer()">Mapa</button>
+        <button class="dr-btn close" onclick="window.closeDrawer()">✕</button>
+      </div>
+    </div>
+    <div id="dr-body"></div>
+  </aside>
+  <script>
+    var map;
+
+    (function() {
+      const cdn = "https://" + ["unpkg", "com"].join(".") + "/maplibre-gl@4.7.1/dist/";
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = cdn + "maplibre-gl.css";
+      document.head.appendChild(link);
+
+      const s = document.createElement("script");
+      s.src = cdn + "maplibre-gl.js";
+      s.onload = function() {
+        startNawiPlaner();
+        ["baltyk.js", "flota_cieni.js", "sar_dryf.js", "skipper_suite.js"].forEach(function(src) {
+          const js = document.createElement("script");
+          js.src = src;
+          document.body.appendChild(js);
+        });
+      };
+      document.head.appendChild(s);
+    })();
+
+    function startNawiPlaner() {
+      const MAPA1_BASE = "https://" + ["homontos", "github", "io"].join(".") + "/mapa1";
+      const STYLE_LIBERTY = "https://" + ["tiles", "openfreemap", "org"].join(".") + "/styles/liberty";
+      const SEAMARK_URL = "https://" + ["tiles", "openseamap", "org"].join(".") + "/seamark/{z}/{x}/{y}.png";
+      const BATHY_URL = "https://" + ["ows", "emodnet-bathymetry", "eu"].join(".") +
+        "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image/png&TRANSPARENT=true&LAYERS=emodnet:mean_atlas_land,emodnet:contours&CRS=EPSG:3857&STYLES=&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}";
+
+      let activeMod = null;
+      let aisVisible = true;
+      let bhmwVisible = true;
+      let userCoords = [18.55, 54.55];
+      let liveSog = "0.0", liveCog = "---", liveWind = "--", liveWave = "--";
+      let daneStatkow = { type: "FeatureCollection", features: [] };
+
+      map = new maplibregl.Map({
+        container: "map",
+        style: STYLE_LIBERTY,
+        center: [18.60, 54.55],
+        zoom: 10
+      });
+
+      const KOLORY = [
+        ["Zbiornikowiec", "#e03131"], ["Towarowy", "#1c7ed6"],
+        ["Pasazerski", "#2f9e44"], ["Rybacki", "#f08c00"],
+        ["Holownik", "#7048e8"], ["Zaglowka", "#0ca678"],
+        ["Jacht", "#0ca678"], ["Wojskowy", "#495057"], ["Flota Cieni", "#fcc419"]
+      ];
+      const wyrazenieKoloru = ["match", ["coalesce", ["get", "typ"], ""]];
+      KOLORY.forEach(([typ, kolor]) => wyrazenieKoloru.push(typ, kolor));
+      wyrazenieKoloru.push("#868e96");
+      const predkosc = ["coalesce", ["get", "predkosc"], 0];
+
+      function narysujStrzalke() {
+        const r = 64;
+        const c = document.createElement("canvas");
+        c.width = r; c.height = r;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(32, 4); ctx.lineTo(54, 58);
+        ctx.lineTo(32, 46); ctx.lineTo(10, 58);
+        ctx.closePath(); ctx.fill();
+        return ctx.getImageData(0, 0, r, r);
+      }
+
+      window.pokazPopupStatku = function(p, pozycja) {
+        if (!pozycja) return;
+        const box = document.createElement("div");
+        box.style.cssText = "font-size:12px;line-height:1.4;color:#0f172a;";
+        box.innerHTML =
+          `<div style="font-weight:800;font-size:14px;color:#0066ff;margin-bottom:3px;">${p.nazwa || "Statek AIS"}</div>` +
+          `<div>MMSI: <b>${p.mmsi || "—"}</b> · ${p.typ || "—"}</div>` +
+          `<div>SOG / COG: <b>${p.predkosc != null ? p.predkosc + " kt" : "—"}</b> / <b>${p.kurs != null ? Math.round(p.kurs) + "°" : "—"}</b></div>` +
+          (p.cel ? `<div>Cel: ${p.cel}</div>` : "");
+        new maplibregl.Popup({ maxWidth: "240px" }).setLngLat(pozycja).setDOMContent(box).addTo(map);
+      };
+
+      async function odswiezStatki() {
+        try {
+          const r = await fetch(MAPA1_BASE + "/statki.geojson?t=" + Date.now());
+          if (!r.ok) return;
+          daneStatkow = await r.json();
+          const src = map.getSource("statki");
+          if (src) src.setData(daneStatkow);
+        } catch (e) {}
+      }
+
+      function dodajWarstwyMorskieIStatki() {
+        if (!map.hasImage("strzalka")) map.addImage("strzalka", narysujStrzalke(), { sdf: true });
+        if (!map.getSource("emodnet-bathy")) {
+          map.addSource("emodnet-bathy", { type: "raster", tiles: [BATHY_URL], tileSize: 256 });
+          map.addLayer({ id: "bathy", type: "raster", source: "emodnet-bathy", paint: { "raster-opacity": 0.45 } });
+        }
+        if (!map.getSource("openseamap")) {
+          map.addSource("openseamap", { type: "raster", tiles: [SEAMARK_URL], tileSize: 256 });
+          map.addLayer({ id: "seamark", type: "raster", source: "openseamap" });
+        }
+        if (!map.getSource("statki")) map.addSource("statki", { type: "geojson", data: daneStatkow });
+        if (!map.getLayer("statki-postoj")) {
+          map.addLayer({
+            id: "statki-postoj", type: "circle", source: "statki",
+            filter: ["any", ["<=", predkosc, 0.5], [">=", predkosc, 100]],
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 4.5, 12, 6.5],
+              "circle-color": wyrazenieKoloru, "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff"
+            }
+          });
+        }
+        if (!map.getLayer("statki-ruch")) {
+          map.addLayer({
+            id: "statki-ruch", type: "symbol", source: "statki",
+            filter: ["all", [">", predkosc, 0.5], ["<", predkosc, 100]],
+            layout: {
+              "icon-image": "strzalka",
+              "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.2, 8, 0.28, 12, 0.42],
+              "icon-rotate": ["case", ["<", ["coalesce", ["get", "kurs"], 360], 360], ["get", "kurs"], 0],
+              "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true
+            },
+            paint: { "icon-color": wyrazenieKoloru, "icon-halo-color": "#ffffff", "icon-halo-width": 0.8 }
+          });
+        }
+      }
+
+      map.on("style.load", dodajWarstwyMorskieIStatki);
+
+      map.on("load", () => {
+        ["statki-postoj", "statki-ruch"].forEach((id) => {
+          map.on("click", id, (ev) => window.pokazPopupStatku(ev.features[0].properties, ev.lngLat));
+          map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
+          map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+        });
+
+        odswiezStatki();
+        setInterval(odswiezStatki, 120000);
+        updateLiveWx();
+        setTimeout(() => {
+          if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") {
+            window.BALTYK_API.setStrefy(true);
+          }
+        }, 1200);
+      });
+
+      window.toggleSidebar = function(force) {
+        const sb = document.getElementById("orca-sidebar");
+        const bd = document.getElementById("side-backdrop");
+        const open = force !== undefined ? force : !sb.classList.contains("open");
+        sb.classList.toggle("open", open);
+        bd.classList.toggle("open", open);
+      };
+
+      window.sbSelect = function(modId, title) {
+        window.toggleSidebar(false);
+        window.openModule(modId, title);
+      };
+
+      window.toggleLayersPop = function() {
+        document.getElementById("layers-pop").classList.toggle("open");
+      };
+
+      window.openModule = function(modId, fallbackTitle) {
+        document.getElementById("layers-pop").classList.remove("open");
+        const mods = window.SKIPPER_MODULES || [];
+        const mod = mods.find(m => m.id === modId);
+        const body = document.getElementById("dr-body");
+        const titleEl = document.getElementById("dr-title");
+        const drawer = document.getElementById("orca-drawer");
+
+        if (activeMod && typeof activeMod.onClose === "function") {
+          try { activeMod.onClose(map); } catch (e) {}
+        }
+
+        body.innerHTML = "";
+        titleEl.textContent = (mod && mod.title) ? mod.title : fallbackTitle;
+        activeMod = mod || null;
+
+        if (mod && typeof mod.render === "function") {
+          mod.render(body, map);
+        } else {
+          body.innerHTML = "<p style='color:#64748b'>Ładowanie modułu...</p>";
+        }
+
+        drawer.classList.remove("minimized");
+        drawer.classList.add("open");
+        document.getElementById("dr-min-btn").textContent = "Mapa";
+      };
+
+      window.openInstruments = function() {
+        document.getElementById("layers-pop").classList.remove("open");
+        if (activeMod && typeof activeMod.onClose === "function") {
+          try { activeMod.onClose(map); } catch (e) {}
+        }
+        activeMod = null;
+        document.getElementById("dr-title").textContent = "Przyrządy";
+        document.getElementById("dr-body").innerHTML = `
+          <div class="inst-grid">
+            <div class="inst-box">
+              <div class="inst-lbl">SOG</div>
+              <div class="inst-num" id="inst-sog">${liveSog}</div>
+              <div class="inst-unit">Knots</div>
+            </div>
+            <div class="inst-box">
+              <div class="inst-lbl">COG</div>
+              <div class="inst-num" style="color:#0066ff;" id="inst-cog">${liveCog}°</div>
+              <div class="inst-unit">True</div>
+            </div>
+            <div class="inst-box">
+              <div class="inst-lbl">Wiatr</div>
+              <div class="inst-num" style="font-size:24px;">${liveWind}</div>
+              <div class="inst-unit">kt</div>
+            </div>
+            <div class="inst-box">
+              <div class="inst-lbl">Fala</div>
+              <div class="inst-num" style="font-size:24px;">${liveWave}</div>
+              <div class="inst-unit">m</div>
+            </div>
+            <div class="inst-box wide">
+              <div class="inst-lbl">Pozycja GPS</div>
+              <div class="inst-num" style="font-size:18px;" id="inst-pos">${formatCoord(userCoords[1], true)} · ${formatCoord(userCoords[0], false)}</div>
+            </div>
+          </div>
+        `;
+        const drawer = document.getElementById("orca-drawer");
+        drawer.classList.remove("minimized");
+        drawer.classList.add("open");
+        document.getElementById("dr-min-btn").textContent = "Mapa";
+      };
+
+      window.pokazSzczegoly = function(tytul, elementDOM) {
+        const body = document.getElementById("dr-body");
+        document.getElementById("dr-title").textContent = tytul || "Dryf SAR";
+        body.innerHTML = "";
+        if (elementDOM instanceof Node) body.appendChild(elementDOM);
+        else if (typeof elementDOM === "string") body.innerHTML = elementDOM;
+        const drawer = document.getElementById("orca-drawer");
+        drawer.classList.remove("minimized");
+        drawer.classList.add("open");
+      };
+
+      window.closeDrawer = function() {
+        if (activeMod && typeof activeMod.onClose === "function") {
+          try { activeMod.onClose(map); } catch (e) {}
+        }
+        activeMod = null;
+        document.getElementById("orca-drawer").classList.remove("open", "minimized");
+      };
+
+      window.toggleMinimizeDrawer = function() {
+        const drawer = document.getElementById("orca-drawer");
+        const btn = document.getElementById("dr-min-btn");
+        drawer.classList.toggle("minimized");
+        btn.textContent = drawer.classList.contains("minimized") ? "Panel" : "Mapa";
+      };
+
+      window.toggleAIS = function() {
+        aisVisible = !aisVisible;
+        const b = document.getElementById("badge-ais");
+        b.textContent = aisVisible ? "ON" : "OFF";
+        b.classList.toggle("on", aisVisible);
+        const vis = aisVisible ? "visible" : "none";
+        ["statki-postoj", "statki-ruch"].forEach(id => {
+          if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+        });
+      };
+
+      window.toggleBHMW = function() {
+        bhmwVisible = !bhmwVisible;
+        const b = document.getElementById("badge-bhmw");
+        b.textContent = bhmwVisible ? "ON" : "OFF";
+        b.classList.toggle("on", bhmwVisible);
+        if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") {
+          window.BALTYK_API.setStrefy(bhmwVisible);
+        }
+      };
+
+      window.toggleNight = function() {
+        const on = document.body.classList.toggle("night-vision");
+        const b = document.getElementById("badge-night");
+        b.textContent = on ? "ON" : "OFF";
+        b.classList.toggle("red", on);
+      };
+
+      function formatCoord(deg, isLat) {
+        const dir = isLat ? (deg >= 0 ? "N" : "S") : (deg >= 0 ? "E" : "W");
+        const abs = Math.abs(deg);
+        const d = Math.floor(abs);
+        const m = ((abs - d) * 60).toFixed(2);
+        return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`;
+      }
+
+      window.centerGPS = function() {
+        map.flyTo({ center: userCoords, zoom: 13 });
+      };
+
+      if ("geolocation" in navigator) {
+        navigator.geolocation.watchPosition(pos => {
+          const { latitude, longitude, speed, heading } = pos.coords;
+          userCoords = [longitude, latitude];
+          liveSog = speed != null ? (speed * 1.94384).toFixed(1) : "0.0";
+          liveCog = heading != null ? String(Math.round(heading)).padStart(3, "0") : "---";
+          document.getElementById("hud-sog").textContent = `${liveSog} kt`;
+          document.getElementById("hud-cog").textContent = `${liveCog}°`;
+          const iSog = document.getElementById("inst-sog");
+          if (iSog) iSog.textContent = liveSog;
+          const iCog = document.getElementById("inst-cog");
+          if (iCog) iCog.textContent = `${liveCog}°`;
+        }, null, { enableHighAccuracy: true });
+      }
+
+      async function updateLiveWx() {
+        const c = map.getCenter();
+        const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
+        const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
+        try {
+          const [wRes, mRes] = await Promise.all([
+            fetch(`${apiW}?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wind_speed_10m&wind_speed_unit=kn`),
+            fetch(`${apiM}?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wave_height`)
+          ]);
+          const w = await wRes.json();
+          const m = await mRes.json();
+          if (w.current) liveWind = Math.round(w.current.wind_speed_10m);
+          if (m.current && m.current.wave_height != null) liveWave = m.current.wave_height.toFixed(1);
+        } catch (e) {}
+      }
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      }
+    }
+  </script>
+</body>
+</html>
