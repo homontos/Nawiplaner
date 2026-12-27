@@ -13,6 +13,7 @@
   <link href="https://unpkg.com" rel="stylesheet" />
   <script src="https://unpkg.com"></script>
 
+
   <style>
     :root {
       --bg-cockpit: rgba(15, 23, 42, 0.94);
@@ -279,7 +280,7 @@
       zoom: 10,
       style: {
         version: 8,
-        sources: {
+            sources: {
           "base-tiles": {
             type: "raster",
             tiles: ["https://stadiamaps.com{z}/{x}/{y}.png?api_key=58aebaa5-926d-4ce4-8f06-a39507448b70"],
@@ -453,7 +454,7 @@
     async function refreshWeather() {
       const c = map.getCenter();
       try {
-        const [wRes, mRes] = await Promise.all([
+              const [wRes, mRes] = await Promise.all([
           fetch(`https://open-meteo.com{c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=temperature_2m,wind_speed_10m,wind_gusts_10m&wind_speed_unit=kn`),
           fetch(`https://open-meteo.com{c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wave_height,wave_period,sea_surface_temperature`)
         ]);
