@@ -622,11 +622,40 @@ ${rteptsXml}
     renderLegs();
   };
 })();
-
 // === MODUŁ 2: OKNO POGODOWE 48H + HIPOTERMIA + SŁOŃCE ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'okno-pogodowe');
   if (!mod) return;
+
+  mod.title = 'Pogoda 48h + Hipotermia';
+
+  function ensureWxStyles() {
+    if (document.getElementById('sk-wx-compact-css')) return;
+    const st = document.createElement('style');
+    st.id = 'sk-wx-compact-css';
+    st.textContent = `
+      #ow-body {
+        max-height: 44vh;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(148,163,184,.75) transparent;
+        padding-right: 4px;
+      }
+      #ow-body::-webkit-scrollbar { width: 5px; }
+      #ow-body::-webkit-scrollbar-track { background: transparent; }
+      #ow-body::-webkit-scrollbar-thumb {
+        background: rgba(148,163,184,.75);
+        border-radius: 999px;
+      }
+      #ow-body .sk-card {
+        padding: 7px 9px !important;
+        margin-bottom: 5px !important;
+      }
+      #ow-body .sk-card:last-child { margin-bottom: 0 !important; }
+      #ow-body .sk-card-hdr { margin-bottom: 3px !important; }
+    `;
+    document.head.appendChild(st);
+  }
 
   function waveColor(h) {
     if (h == null) return '#868e96';
@@ -648,7 +677,7 @@ ${rteptsXml}
     if (tempC == null) return { col: '#868e96', unc: '–', surv: '–', desc: 'Brak danych temp. wody' };
     if (tempC <= 2) return { col: '#f03e3e', unc: '< 15 min', surv: '15–45 min', desc: 'Ekstremalne wychłodzenie — szok termiczny' };
     if (tempC <= 5) return { col: '#f03e3e', unc: '15–30 min', surv: '30–90 min', desc: 'Bardzo zimna woda — wymagany suchy skafander' };
-    if (tempC <= 10) return { col: '#ff922b', unc: '30–60 min', surv: '1–3 godz.', desc: 'Szybka utrata sprawności dłoni w 10 min' };
+    if (tempC <= 10) return { col: '#ff922b', unc: '30–60 min', surv: '1–3 godz.', desc: 'Szybkie wychłodzenie organizmu' };
     if (tempC <= 15) return { col: '#fcc419', unc: '1–2 godz.', surv: '1–6 godz.', desc: 'Umiarkowane ryzyko hipotermii' };
     if (tempC <= 20) return { col: '#51cf66', unc: '2–7 godz.', surv: '3–40 godz.', desc: 'Komfortowo, ale długi pobyt wychładza' };
     return { col: '#51cf66', unc: '> 7 godz.', surv: 'Bezpośrednio bezpiecznie', desc: 'Ciepła woda' };
@@ -662,12 +691,13 @@ ${rteptsXml}
   };
 
   mod.render = (box, mapa) => {
+    ensureWxStyles();
     const c = mapa ? mapa.getCenter() : { lat: 54.55, lng: 18.65 };
     let target = [c.lng, c.lat];
     let data = null;
 
     box.innerHTML = `
-      <div id="ow-top-row" style="display:none;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <div id="ow-top-row" style="display:none;justify-content:space-between;align-items:center;margin-bottom:4px;">
         <span id="ow-coords" style="font-size:10px;color:#b0b8c4;font-family:monospace;">Punkt: ${target[1].toFixed(3)}°N, ${target[0].toFixed(3)}°E</span>
         <button id="ow-ref" class="sk-btn-pri" style="padding:3px 8px;font-size:10px;">Odśwież 48h</button>
       </div>
@@ -725,22 +755,22 @@ ${rteptsXml}
           <div class="sk-card-hdr">
             <span id="ow-h-lbl">Teraz</span>
           </div>
-          <div id="ow-bar" style="display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;margin-bottom:8px;"></div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center;">
-            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+          <div id="ow-bar" style="display:flex;gap:1px;height:6px;border-radius:4px;overflow:hidden;margin-bottom:5px;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px;text-align:center;">
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:3px 4px;">
               <div style="font-size:9px;color:#b0b8c4;">Wiatr / porywy</div>
               <div id="ow-w" style="font-weight:700;font-size:11px;">–</div>
             </div>
-            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:3px 4px;">
               <div style="font-size:9px;color:#b0b8c4;">Fala / okres</div>
               <div id="ow-f" style="font-weight:700;font-size:11px;">–</div>
             </div>
-            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
+            <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:3px 4px;">
               <div style="font-size:9px;color:#b0b8c4;">Pow. / Woda</div>
               <div id="ow-t" style="font-weight:700;font-size:11px;color:#ffffff;">–</div>
             </div>
           </div>
-          <input id="ow-sl" type="range" min="${nowH}" max="47" value="${nowH}" style="width:100%;accent-color:#e03131;margin:10px 0 2px 0;">
+          <input id="ow-sl" type="range" min="${nowH}" max="47" value="${nowH}" style="width:100%;accent-color:#e03131;margin:6px 0 0 0;">
         </div>
         <div class="sk-card" id="ow-hypo"></div>
       `;
@@ -780,7 +810,7 @@ ${rteptsXml}
 
         const hp = hypothermiaInfo(tw);
         bodyEl.querySelector('#ow-hypo').innerHTML = `
-          <div class="sk-card-hdr"><span>Hipotermia (woda ${tw != null ? tw.toFixed(1) + '°C' : '–'})</span><span style="color:${hp.col};font-size:10px;">${hp.unc}</span></div>
+          <div class="sk-card-hdr" style="margin-bottom:2px;"><span>Hipotermia (woda ${tw != null ? tw.toFixed(1) + '°C' : '–'})</span><span style="color:${hp.col};font-size:10px;">${hp.unc}</span></div>
           <div style="font-size:10px;color:#ffffff;">Przytomność: <b style="color:${hp.col};">${hp.unc}</b> · Przeżycie: <b>${hp.surv}</b></div>
           <div style="font-size:10px;color:#b0b8c4;margin-top:2px;">${hp.desc}</div>
         `;
