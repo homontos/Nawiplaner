@@ -738,7 +738,6 @@
         }
 
         if (modId === "okno-pogodowe") {
-          window.renderZatokaWaveStrip(body);
           window.renderWx48Strip(body);
         }
 
@@ -784,7 +783,6 @@
             </div>
           </div>
         `;
-        window.renderZatokaWaveStrip(body);
         const drawer = document.getElementById("orca-drawer");
         drawer.classList.remove("minimized");
         drawer.classList.add("open");
