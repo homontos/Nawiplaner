@@ -1072,10 +1072,28 @@ const mods = window.SKIPPER_MODULES || [];
         document.removeEventListener("pointerdown", onceCompass);
       }, { passive: true });
 
+     window.__orcaLastPos = window.__orcaLastPos || null;
+
+      window.publishOrcaPos = function(lng, lat, accuracy, heading, speed) {
+        const pos = {
+          coords: {
+            longitude: Number(lng),
+            latitude: Number(lat),
+            accuracy: accuracy ?? 15,
+            heading: heading ?? null,
+            speed: speed ?? null
+          },
+          timestamp: Date.now()
+        };
+        window.__orcaLastPos = pos;
+        window.dispatchEvent(new CustomEvent("orca:pos", { detail: pos }));
+      };
+
       if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(pos => {
-          const { latitude, longitude, speed, heading } = pos.coords;
+          const { latitude, longitude, accuracy, speed, heading } = pos.coords;
           userCoords = [longitude, latitude];
+          window.publishOrcaPos(longitude, latitude, accuracy, heading, speed);
           liveSog = speed != null ? (speed * 1.94384).toFixed(1) : "0.0";
           liveCog = heading != null ? String(Math.round(heading)).padStart(3, "0") : "---";
           document.getElementById("hud-sog").textContent = `${liveSog} kt`;
@@ -1084,7 +1102,6 @@ const mods = window.SKIPPER_MODULES || [];
           applyCourseToHud();
         }, null, { enableHighAccuracy: true });
       }
-
       async function updateLiveWx() {
         const c = map.getCenter();
         const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
