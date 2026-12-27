@@ -71,13 +71,13 @@
 
     #orca-tabbar {
       position: fixed; left: 0; right: 0; bottom: 0;
-      padding: 6px 10px calc(8px + var(--sb)) 10px;
+      padding: 4px 8px calc(2px + var(--sb)) 8px;
       background: var(--bg); border-top: 1px solid var(--brd);
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; z-index: 45;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; z-index: 45;
     }
     .tab-item {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 2px; padding: 6px 4px; border-radius: 12px; border: none;
+      gap: 1px; padding: 4px 2px; border-radius: 10px; border: none;
       background: transparent; color: var(--txt); cursor: pointer;
     }
     .tab-item svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.9; }
@@ -125,7 +125,7 @@
     .sb-item svg { width: 20px; height: 20px; stroke: var(--txt); fill: none; stroke-width: 1.9; flex-shrink: 0; }
 
 #orca-drawer {
-      position: fixed; left: 0; right: 0; bottom: calc(64px + var(--sb)); height: 36vh; max-height: 40vh;
+      position: fixed; left: 0; right: 0; bottom: calc(54px + var(--sb)); height: 36vh; max-height: 40vh;
       background: var(--bg); border-top: 1px solid var(--brd);
       border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
       z-index: 40; display: flex; flex-direction: column;
