@@ -220,16 +220,50 @@
       padding: 6px 2px;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 4px;
     }
     .wx48-time { font-size: 10px; font-weight: 800; color: var(--dim); }
-    .wx48-ico { font-size: 16px; line-height: 1.1; }
+    .wx48-top {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      line-height: 1.1;
+    }
+    .wx48-ico { font-size: 14px; }
     .wx48-temp { font-size: 12px; font-weight: 800; color: var(--txt); font-variant-numeric: tabular-nums; }
-    .wx48-wind { font-size: 10px; font-weight: 700; color: #334155; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .wx48-wave { font-size: 10px; font-weight: 700; color: var(--blue); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .wx48-wind { font-size: 10px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .wx48-wave {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .wx48-wave svg { width: 12px; height: 12px; flex-shrink: 0; }
+
+    /* Kolory skali wiatru i fali */
+    .wx-lvl-ok { color: #15803d; }
+    .wx-lvl-mod { color: #d97706; }
+    .wx-lvl-high { color: #ea580c; }
+    .wx-lvl-alert { color: #dc2626; }
+    .wx-lvl-ext { color: #7e22ce; }
+
+    /* Ukrycie starej karty fal i odsunięcie suwaka na sam dół szuflady */
+    #zg-wave-card { display: none !important; }
+    #dr-body .wx-scrubber,
+    #dr-body input[type="range"].wx-slider {
+      order: 99;
+      margin-top: 12px;
+      position: relative;
+      z-index: 2;
+    }
     /* <<< END: WX 48H DRAWER STRIP <<< */
-  
   </style>
+    
 </head>
 <body>
   <div id="map"></div>
@@ -507,7 +541,163 @@
           `;
           container.prepend(box);
         }
+// >>> START: WX 48H DRAWER STRIP JS >>>
+      let wxSelectedCoords = null;
 
+      function wxCodeToIcon(code) {
+        if (code === 0) return "☀️";
+        if (code <= 2) return "🌤️";
+        if (code === 3) return "☁️";
+        if (code >= 45 && code <= 48) return "🌫️";
+        if (code >= 51 && code <= 67) return "🌧️";
+        if (code >= 71 && code <= 77) return "🌨️";
+        if (code >= 80 && code <= 82) return "🌦️";
+        if (code >= 95) return "⛈️";
+        return "☁️";
+      }
+
+      function degToCompassArrow(deg) {
+        if (typeof deg !== "number" || Number.isNaN(deg)) return "";
+        const arrows = ["↓", "↙", "←", "↖", "↑", "↗", "→", "↘"];
+        return arrows[Math.round(((deg + 180) % 360) / 45) % 8];
+      }
+
+      function degToCard(deg) {
+        if (typeof deg !== "number" || Number.isNaN(deg)) return "";
+        const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+        return dirs[Math.round(deg / 45) % 8];
+      }
+
+      function windScaleClass(kt) {
+        if (kt == null || Number.isNaN(kt)) return "";
+        if (kt < 12) return "wx-lvl-ok";
+        if (kt < 18) return "wx-lvl-mod";
+        if (kt < 25) return "wx-lvl-high";
+        if (kt < 34) return "wx-lvl-alert";
+        return "wx-lvl-ext";
+      }
+
+      function waveScaleClass(m) {
+        if (m == null || Number.isNaN(m)) return "";
+        if (m < 0.8) return "wx-lvl-ok";
+        if (m < 1.5) return "wx-lvl-mod";
+        if (m < 2.2) return "wx-lvl-high";
+        if (m < 3.0) return "wx-lvl-alert";
+        return "wx-lvl-ext";
+      }
+
+      function proWaveSvg() {
+        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 15c2.2 0 3.3-2 5.5-2s3.3 2 5.5 2 3.3-2 5.5-2 2.4 1.2 3.5 1.8"/>
+          <path d="M2 19.5c2.2 0 3.3-2 5.5-2s3.3 2 5.5 2 3.3-2 5.5-2 2.4 1.2 3.5 1.8"/>
+        </svg>`;
+      }
+
+      window.setWxPoint = function(lngLat, openDrawerIfWx = false) {
+        if (!lngLat) return;
+        wxSelectedCoords = [lngLat.lng, lngLat.lat];
+        const drawer = document.getElementById("orca-drawer");
+        const body = document.getElementById("dr-body");
+        if (body && (drawer?.classList.contains("open") || openDrawerIfWx)) {
+          window.renderWx48Strip(body);
+        }
+      };
+
+      window.renderWx48Strip = async function(container, offsetHours = 0) {
+        if (!container) return;
+        const coords = wxSelectedCoords || (Array.isArray(userCoords) ? userCoords : [18.60, 54.55]);
+        const lon = Number(coords[0]).toFixed(2);
+        const lat = Number(coords[1]).toFixed(2);
+
+        let box = container.querySelector("#wx48-strip");
+        if (!box) {
+          box = document.createElement("div");
+          box.id = "wx48-strip";
+          box.className = "wx48-strip";
+          box.innerHTML = `
+            <div class="wx48-head">
+              <span id="wx48-coord">Prognoza · ${lat}°N ${lon}°E</span>
+              <span id="wx48-status">ładowanie…</span>
+            </div>
+            <div class="wx48-grid" id="wx48-grid">
+              ${["Teraz", "+6h", "+12h", "+24h", "+48h"].map(lbl => `
+                <div class="wx48-col">
+                  <div class="wx48-time">${lbl}</div>
+                  <div class="wx48-top"><span class="wx48-ico">⏳</span><span class="wx48-temp">–</span></div>
+                  <div class="wx48-wind">–</div>
+                  <div class="wx48-wave">–</div>
+                </div>
+              `).join("")}
+            </div>
+          `;
+          container.prepend(box);
+        } else {
+          const coordEl = box.querySelector("#wx48-coord");
+          if (coordEl) coordEl.textContent = `Prognoza · ${lat}°N ${lon}°E`;
+        }
+
+        const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
+        const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
+        const wUrl = `${apiW}?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&forecast_days=3&timezone=Europe%2FWarsaw`;
+        const mUrl = `${apiM}?latitude=${lat}&longitude=${lon}&hourly=wave_height&forecast_days=3&timezone=Europe%2FWarsaw`;
+
+        try {
+          const [wRes, mRes] = await Promise.all([fetch(wUrl), fetch(mUrl)]);
+          const w = await wRes.json();
+          const m = await mRes.json();
+          const times = w?.hourly?.time || [];
+          if (!times.length) throw new Error("no data");
+
+          const now = Date.now();
+          let baseIdx = 0;
+          let best = Infinity;
+          for (let i = 0; i < times.length; i++) {
+            const d = Math.abs(new Date(times[i]).getTime() - now);
+            if (d < best) { best = d; baseIdx = i; }
+          }
+          baseIdx = Math.min(baseIdx + Number(offsetHours || 0), times.length - 1);
+
+          const steps = [
+            { label: offsetHours ? `+${offsetHours}h` : "Teraz", h: 0 },
+            { label: `+${offsetHours + 6}h`, h: 6 },
+            { label: `+${offsetHours + 12}h`, h: 12 },
+            { label: `+${offsetHours + 24}h`, h: 24 },
+            { label: `+${offsetHours + 48}h`, h: 48 }
+          ];
+
+          const grid = box.querySelector("#wx48-grid");
+          grid.innerHTML = steps.map(s => {
+            const idx = Math.min(baseIdx + s.h, times.length - 1);
+            const code = w.hourly.weather_code?.[idx];
+            const temp = w.hourly.temperature_2m?.[idx];
+            const wind = w.hourly.wind_speed_10m?.[idx];
+            const wdir = w.hourly.wind_direction_10m?.[idx];
+            const wave = m?.hourly?.wave_height?.[idx];
+
+            const wCls = windScaleClass(wind);
+            const mCls = waveScaleClass(wave);
+
+            return `
+              <div class="wx48-col">
+                <div class="wx48-time">${s.label}</div>
+                <div class="wx48-top">
+                  <span class="wx48-ico">${wxCodeToIcon(code)}</span>
+                  <span class="wx48-temp">${temp != null ? Math.round(temp) + "°" : "–"}</span>
+                </div>
+                <div class="wx48-wind ${wCls}">${wind != null ? Math.round(wind) + "kt" : "–"} ${degToCard(wdir)} ${degToCompassArrow(wdir)}</div>
+                <div class="wx48-wave ${mCls}">${proWaveSvg()}<span>${wave != null ? wave.toFixed(1) + "m" : "–"}</span></div>
+              </div>
+            `;
+          }).join("");
+
+          const st = box.querySelector("#wx48-status");
+          if (st) st.textContent = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+        } catch (_) {
+          const st = box.querySelector("#wx48-status");
+          if (st) st.textContent = "błąd API";
+        }
+      };
+      // <<< END: WX 48H DRAWER STRIP JS <<<
         try {
           const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
           const url = `${apiM}?latitude=${lat}&longitude=${lon}&hourly=wave_height&forecast_days=1&timezone=Europe%2FWarsaw`;
@@ -659,11 +849,17 @@
 
       map.on("style.load", dodajWarstwyMorskieIStatki);
 
-      map.on("load", () => {
+map.on("load", () => {
         ["statki-postoj", "statki-ruch"].forEach((id) => {
           map.on("click", id, (ev) => window.pokazPopupStatku(ev.features[0].properties, ev.lngLat));
           map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
           map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+        });
+
+        map.on("click", (ev) => {
+          if (activeMod && activeMod.id === "okno-pogodowe") {
+            window.setWxPoint(ev.lngLat, true);
+          }
         });
 
         odswiezStatki();
@@ -737,9 +933,10 @@
           body.innerHTML = "<p style='color:#64748b'>Ładowanie modułu...</p>";
         }
 
-        if (modId === "okno-pogodowe") {
-          window.renderWx48Strip(body);
-        }
+if (modId === "okno-pogodowe") {
+  wxSelectedCoords = null;
+  window.renderWx48Strip(body);
+}
 
         drawer.classList.remove("minimized");
         drawer.classList.add("open");
