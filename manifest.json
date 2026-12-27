@@ -1,0 +1,19 @@
+{
+  "name": "NawiPlaner — Kokpit Morski",
+  "short_name": "NawiPlaner",
+  "description": "Mobilny ploter morski i kokpit nawigacyjny",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
