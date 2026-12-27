@@ -700,6 +700,55 @@
         map.flyTo({ center: userCoords, zoom: 13 });
       };
 
+      let liveHdg = null;
+
+      function applyCourseToHud() {
+        const val = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? String(Math.round(liveHdg)).padStart(3, "0")
+          : liveCog;
+        const hudCog = document.getElementById("hud-cog");
+        if (hudCog) hudCog.textContent = `${val}°`;
+        const instCog = document.getElementById("inst-cog");
+        if (instCog) instCog.textContent = `${val}°`;
+      }
+
+      function handleCompassOrientation(ev) {
+        let heading = null;
+        if (typeof ev.webkitCompassHeading === "number" && !Number.isNaN(ev.webkitCompassHeading)) {
+          heading = ev.webkitCompassHeading;
+        } else if (ev.absolute === true && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
+          heading = (360 - ev.alpha) % 360;
+        }
+        if (heading === null) return;
+        liveHdg = ((heading % 360) + 360) % 360;
+        applyCourseToHud();
+      }
+
+      async function enablePhoneCompass() {
+        try {
+          if (
+            typeof DeviceOrientationEvent !== "undefined" &&
+            typeof DeviceOrientationEvent.requestPermission === "function"
+          ) {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== "granted") return;
+          }
+          window.addEventListener("deviceorientation", handleCompassOrientation, true);
+        } catch (e) {}
+      }
+
+      if (
+        typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission !== "function"
+      ) {
+        window.addEventListener("deviceorientation", handleCompassOrientation, true);
+      }
+
+      document.addEventListener("pointerdown", function onceCompass() {
+        enablePhoneCompass();
+        document.removeEventListener("pointerdown", onceCompass);
+      }, { passive: true });
+
       if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(pos => {
           const { latitude, longitude, speed, heading } = pos.coords;
@@ -707,11 +756,9 @@
           liveSog = speed != null ? (speed * 1.94384).toFixed(1) : "0.0";
           liveCog = heading != null ? String(Math.round(heading)).padStart(3, "0") : "---";
           document.getElementById("hud-sog").textContent = `${liveSog} kt`;
-          document.getElementById("hud-cog").textContent = `${liveCog}°`;
           const iSog = document.getElementById("inst-sog");
           if (iSog) iSog.textContent = liveSog;
-          const iCog = document.getElementById("inst-cog");
-          if (iCog) iCog.textContent = `${liveCog}°`;
+          applyCourseToHud();
         }, null, { enableHighAccuracy: true });
       }
 
