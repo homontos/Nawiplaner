@@ -192,32 +192,34 @@
     .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
 
 /* >>> START: WX 48H DRAWER STRIP >>> */
-    .wx48-sun {
-      display: flex;
-      justify-content: flex-end;
-      align-items: center;
-      gap: 8px;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--dim);
-      padding: 0 4px 4px 4px;
-      font-variant-numeric: tabular-nums;
+    #dr-body {
+      padding-top: 8px !important;
     }
     .wx48-strip {
       background: var(--surf);
       border: 1px solid var(--brd);
       border-radius: 16px;
-      padding: 10px 8px;
+      padding: 8px 8px 10px 8px;
+      margin-top: 0;
       margin-bottom: 10px;
     }
     .wx48-head {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
+      gap: 8px;
       font-size: 11px;
       font-weight: 700;
       color: var(--dim);
       padding: 0 4px 6px 4px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .wx48-head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
     .wx48-grid {
       display: grid;
@@ -265,7 +267,7 @@
 
     #zg-wave-card { display: none !important; }
 
-    /* Punkt 1: ukrycie wiersza "Punkt: ..." i przycisku "Odśwież 48h" */
+    /* Ukrycie wiersza "Punkt: ..." i przycisku "Odśwież 48h" */
     #dr-body button[onclick*="48"],
     #dr-body [id*="refresh-48"],
     #dr-body [class*="refresh-48"],
@@ -274,17 +276,11 @@
       display: none !important;
     }
 
-    /* Punkt 2: ukrycie duplikatu wschodu/zachodu w dolnym bloku */
-    #dr-body .wx48-strip ~ div [class*="sun"],
-    #dr-body .wx48-strip ~ div:has(svg[class*="sun"]) {
-      display: none !important;
-    }
-
-    /* Punkt 3: odsunięcie suwaka na dół sekcji */
+    /* Suwak pod kafelkami (Wiatr / Fala / Pow.) */
     #dr-body input[type="range"] {
       display: block;
       width: 100%;
-      margin: 12px 0 4px 0 !important;
+      margin: 10px 0 2px 0 !important;
       position: relative;
       z-index: 2;
     }
@@ -601,7 +597,7 @@
         }
       };
 
-      window.renderWx48Strip = async function(container, offsetHours = 0) {
+window.renderWx48Strip = async function(container, offsetHours = 0) {
         if (!container) return;
         const coords = wxSelectedCoords || (Array.isArray(userCoords) ? userCoords : [18.60, 54.55]);
         const lon = Number(coords[0]).toFixed(2);
@@ -613,10 +609,12 @@
           box.id = "wx48-strip";
           box.className = "wx48-strip";
           box.innerHTML = `
-            <div class="wx48-sun" id="wx48-sun">☀️ – · 🌙 –</div>
             <div class="wx48-head">
               <span id="wx48-coord">Prognoza · ${lat}°N ${lon}°E</span>
-              <span id="wx48-status">ładowanie…</span>
+              <span class="wx48-head-right">
+                <span id="wx48-sun">☀️ – · 🌙 –</span>
+                <span id="wx48-status">ładowanie…</span>
+              </span>
             </div>
             <div class="wx48-grid" id="wx48-grid">
               ${["Teraz", "+6h", "+12h", "+24h", "+48h"].map(lbl => `
@@ -795,11 +793,10 @@
           body.innerHTML = "<p style='color:#64748b'>Ładowanie modułu...</p>";
         }
 
-        if (modId === "okno-pogodowe") {
+if (modId === "okno-pogodowe") {
           wxSelectedCoords = null;
           window.renderWx48Strip(body);
 
-          // Punkt 1 i 3: ukrycie wiersza "Punkt: ... / Odśwież 48h" i przeniesienie suwaka pod kafelki
           setTimeout(() => {
             body.querySelectorAll("button").forEach((btn) => {
               if (/odśwież\s*48/i.test(btn.textContent || "")) {
@@ -814,10 +811,16 @@
 
             const slider = body.querySelector('input[type="range"]');
             if (slider) {
-              const card = slider.closest(".sk-card") || slider.parentElement;
-              if (card) card.appendChild(slider);
+              const tilesGrid = Array.from(body.querySelectorAll("div")).find((el) =>
+                /wiatr\s*\/\s*porywy/i.test(el.textContent || "") &&
+                /fala\s*\/\s*okres/i.test(el.textContent || "") &&
+                el.children.length >= 3
+              );
+              if (tilesGrid && tilesGrid.parentElement) {
+                tilesGrid.insertAdjacentElement("afterend", slider);
+              }
             }
-          }, 50);
+          }, 80);
         }
 
         drawer.classList.remove("minimized");
