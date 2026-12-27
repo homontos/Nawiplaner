@@ -29,7 +29,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
     }
     #map { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
-    #btn-skipper-hub, #sk-sub, #legenda, #btn-nawig, #btn-flota-cieni { display: none !important; }
+    #btn-skipper-hub, #sk-sub, #legenda, #btn-nawig, #btn-flota-cieni, #sk-rec-fab { display: none !important; }
     #lewa { position: fixed; top: 0; left: 0; width: 0; height: 0; overflow: visible; z-index: 25; }
 
     .orca-fab {
@@ -42,14 +42,6 @@
     #fab-menu { top: calc(12px + var(--st)); left: 14px; }
     #fab-layers { top: calc(12px + var(--st)); right: 14px; }
     #fab-gps { bottom: calc(78px + var(--sb)); right: 14px; }
-
-    #sk-rec-fab {
-      top: calc(14px + var(--st)) !important; left: 68px !important;
-      right: auto !important; bottom: auto !important;
-      background: #ffffff !important; color: #0f172a !important;
-      border: 1px solid var(--brd) !important; box-shadow: var(--shd) !important;
-      padding: 9px 14px !important; font-size: 13px !important; z-index: 25 !important;
-    }
 
     #layers-pop {
       position: fixed; top: calc(66px + var(--st)); right: 14px; width: 195px;
@@ -66,16 +58,13 @@
     .lp-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: #e2e8f0; color: #475569; }
     .lp-badge.on { background: #dbeafe; color: var(--blue); }
     .lp-badge.red { background: #fee2e2; color: #dc2626; }
+
     #hud-pill {
       position: fixed; bottom: calc(78px + var(--sb)); left: 14px; height: 46px;
       background: var(--bg); border: 1px solid var(--brd); border-radius: 23px;
-      box-shadow: var(--shd); padding: 4px 14px 4px 5px;
+      box-shadow: var(--shd); padding: 4px 16px;
       display: flex; align-items: center; gap: 10px; z-index: 25;
       font-variant-numeric: tabular-nums;
-    }
-    #btn-mob-pill {
-      height: 36px; padding: 0 13px; border-radius: 18px; border: none;
-      background: var(--red); color: #fff; font-size: 13px; font-weight: 800; cursor: pointer;
     }
     .hud-val { font-size: 15px; font-weight: 800; color: var(--txt); }
     .hud-sep { width: 1px; height: 18px; background: #e2e8f0; }
@@ -94,7 +83,22 @@
     .tab-item svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.9; }
     .tab-item span { font-size: 11px; font-weight: 600; }
     .tab-item.primary { background: var(--blue); color: #ffffff; }
-    .tab-item.active:not(.primary) { background: #eff6ff; color: var(--blue); }
+    .tab-item.sos { color: var(--red); }
+    .tab-item.active:not(.primary):not(.sos) { background: #eff6ff; color: var(--blue); }
+
+    #rec-pop {
+      position: fixed; right: 10px; bottom: calc(70px + var(--sb)); width: 180px;
+      background: var(--bg); border: 1px solid var(--brd); border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18); padding: 6px;
+      z-index: 46; display: none; flex-direction: column; gap: 2px;
+    }
+    #rec-pop.open { display: flex; }
+    .rec-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-radius: 10px; border: none; background: transparent;
+      color: var(--txt); font-size: 13px; font-weight: 700; cursor: pointer; text-align: left;
+    }
+    .rec-row:active { background: var(--surf); }
 
     #side-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 48; display: none; }
     #side-backdrop.open { display: block; }
@@ -151,50 +155,24 @@
     .inst-unit { font-size: 12px; font-weight: 600; color: var(--dim); }
 
     .wx-range-card {
-      background: var(--surf);
-      border: 1px solid var(--brd);
-      border-radius: 16px;
-      padding: 12px 14px;
-      margin-bottom: 10px;
+      background: var(--surf); border: 1px solid var(--brd); border-radius: 16px;
+      padding: 12px 14px; margin-bottom: 10px;
     }
     .wx-range-hdr {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--dim);
-      margin-bottom: 6px;
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 12px; font-weight: 700; color: var(--dim); margin-bottom: 6px;
     }
     .wx-range-row {
-      display: grid;
-      grid-template-columns: 74px 24px 38px 1fr 38px;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-      font-variant-numeric: tabular-nums;
+      display: grid; grid-template-columns: 74px 24px 38px 1fr 38px;
+      align-items: center; gap: 8px; padding: 6px 0; font-variant-numeric: tabular-nums;
     }
     .wx-range-lbl { font-size: 14px; font-weight: 700; color: var(--txt); }
     .wx-range-val { font-size: 14px; font-weight: 700; color: var(--txt); text-align: right; }
-    .wx-range-bar {
-      position: relative;
-      height: 8px;
-      border-radius: 999px;
-      background: #e2e8f0;
-      overflow: visible;
-    }
-    .wx-range-fill {
-      position: absolute;
-      top: 0; bottom: 0;
-      border-radius: 999px;
-    }
+    .wx-range-bar { position: relative; height: 8px; border-radius: 999px; background: #e2e8f0; overflow: visible; }
+    .wx-range-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
     .wx-range-dot {
-      position: absolute;
-      top: 50%;
-      width: 14px; height: 14px;
-      border-radius: 50%;
-      transform: translate(-50%, -50%);
-      border: 2.5px solid #ffffff;
+      position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%;
+      transform: translate(-50%, -50%); border: 2.5px solid #ffffff;
       box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
     }
 
@@ -238,28 +216,32 @@
   </div>
 
   <div id="hud-pill">
-    <button id="btn-mob-pill" onclick="window.openModule('mob-mayday', 'MOB / MAYDAY')">SOS</button>
     <span class="hud-val" id="hud-sog">0.0 kt</span>
     <span class="hud-sep"></span>
     <span class="hud-val" id="hud-cog">---°</span>
   </div>
 
+  <div id="rec-pop">
+    <button class="rec-row" onclick="window.triggerRecFromBar()"><span>● Nagrywanie REC</span></button>
+    <button class="rec-row" onclick="window.openInstrumentsFromRec()"><span>Zegary</span></button>
+  </div>
+
   <nav id="orca-tabbar">
     <button class="tab-item primary" onclick="window.openModule('planer-rejsu', 'Planer Rejsu')">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
-      <span>Trasa</span>
-    </button>
-    <button class="tab-item" onclick="window.openModule('porty-pl', 'Porty PL')">
-      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>
-      <span>Porty</span>
+      <span>Planer</span>
     </button>
     <button class="tab-item" onclick="window.openModule('okno-pogodowe', 'Pogoda 48h')">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
       <span>Pogoda</span>
     </button>
-    <button class="tab-item" onclick="window.openInstruments()">
-      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      <span>Zegary</span>
+    <button class="tab-item sos" onclick="window.openModule('mob-mayday', 'MOB / MAYDAY')">
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="1"/></svg>
+      <span>SOS</span>
+    </button>
+    <button class="tab-item" id="tab-rec" onclick="window.toggleRecPop()">
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/></svg>
+      <span id="tab-rec-lbl">REC</span>
     </button>
   </nav>
 
@@ -273,6 +255,10 @@
       </div>
     </div>
     <div class="sb-list">
+      <button class="sb-item" onclick="window.sbSelect('porty-pl', 'Porty PL')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>
+        <span>Porty</span>
+      </button>
       <button class="sb-item" onclick="window.sbSelect('logbook', 'Logbook GPS')">
         <svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         <span>Logbook</span>
@@ -357,6 +343,11 @@
         const fab = document.getElementById("fab-layers");
         if (pop && pop.classList.contains("open") && !pop.contains(ev.target) && !fab.contains(ev.target)) {
           pop.classList.remove("open");
+        }
+        const recPop = document.getElementById("rec-pop");
+        const recTab = document.getElementById("tab-rec");
+        if (recPop && recPop.classList.contains("open") && !recPop.contains(ev.target) && !recTab.contains(ev.target)) {
+          recPop.classList.remove("open");
         }
       });
 
@@ -543,11 +534,31 @@
       };
 
       window.toggleLayersPop = function() {
+        document.getElementById("rec-pop").classList.remove("open");
         document.getElementById("layers-pop").classList.toggle("open");
+      };
+
+      window.toggleRecPop = function() {
+        document.getElementById("layers-pop").classList.remove("open");
+        document.getElementById("rec-pop").classList.toggle("open");
+      };
+
+      window.triggerRecFromBar = function() {
+        document.getElementById("rec-pop").classList.remove("open");
+        const recFab = document.getElementById("sk-rec-fab");
+        if (recFab) recFab.click();
+        const isRec = document.getElementById("tab-rec").classList.toggle("active");
+        document.getElementById("tab-rec-lbl").textContent = isRec ? "REC ●" : "REC";
+      };
+
+      window.openInstrumentsFromRec = function() {
+        document.getElementById("rec-pop").classList.remove("open");
+        window.openInstruments();
       };
 
       window.openModule = function(modId, fallbackTitle) {
         document.getElementById("layers-pop").classList.remove("open");
+        document.getElementById("rec-pop").classList.remove("open");
         const mods = window.SKIPPER_MODULES || [];
         const mod = mods.find(m => m.id === modId);
         const body = document.getElementById("dr-body");
@@ -581,6 +592,7 @@
 
       window.openInstruments = function() {
         document.getElementById("layers-pop").classList.remove("open");
+        document.getElementById("rec-pop").classList.remove("open");
         if (activeMod && typeof activeMod.onClose === "function") {
           try { activeMod.onClose(map); } catch (e) {}
         }
