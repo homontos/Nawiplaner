@@ -1539,15 +1539,22 @@ const hp = hypothermiaInfo(tw);
       clickHandler = (e) => drawZone(e.lngLat.lng, e.lngLat.lat, false);
       mapa.on('click', clickHandler);
     }
-    box.querySelector('#aw-pick').onclick = () => {
-      statusEl.innerHTML = `<span style="color:#fcc419;">🎯 Kliknij bezpośrednio na mapie miejsce rzucenia kotwicy...</span>`;
-    };
-
     box.querySelector('#aw-gps').onclick = () => {
+      const cached = window.__orcaLastPos;
+      if (cached && (Date.now() - cached.timestamp) < 60000) {
+        const { longitude, latitude, accuracy } = cached.coords;
+        drawZone(longitude, latitude, true);
+        statusEl.innerHTML = `<span style="color:#51cf66;">✅ Ustawiono kotwicę z GPS (±${Math.round(accuracy || 15)} m).</span>`;
+        return;
+      }
+
       if (!navigator.geolocation) { statusEl.innerHTML = `<span style="color:#f03e3e;">Brak obsługi GPS w przeglądarce.</span>`; return; }
       statusEl.textContent = '⏳ Pobieranie pozycji kotwicy z GPS...';
       navigator.geolocation.getCurrentPosition(
         p => {
+          if (typeof window.publishOrcaPos === 'function') {
+            window.publishOrcaPos(p.coords.longitude, p.coords.latitude, p.coords.accuracy, p.coords.heading, p.coords.speed);
+          }
           drawZone(p.coords.longitude, p.coords.latitude, true);
           statusEl.innerHTML = `<span style="color:#51cf66;">✅ Ustawiono kotwicę z GPS (±${Math.round(p.coords.accuracy)} m).</span>`;
         },
