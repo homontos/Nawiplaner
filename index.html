@@ -121,7 +121,7 @@
     .sb-item svg { width: 20px; height: 20px; stroke: var(--txt); fill: none; stroke-width: 1.9; flex-shrink: 0; }
 
     #orca-drawer {
-      position: fixed; left: 0; right: 0; bottom: calc(64px + var(--sb)); height: 56vh; max-height: 70vh;
+      position: fixed; left: 0; right: 0; bottom: calc(64px + var(--sb)); height: 58vh; max-height: 72vh;
       background: var(--bg); border-top: 1px solid var(--brd);
       border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
       z-index: 40; display: flex; flex-direction: column;
@@ -155,7 +155,7 @@
       border: 1px solid var(--brd);
       border-radius: 16px;
       padding: 12px 14px;
-      margin-top: 10px;
+      margin-bottom: 10px;
     }
     .wx-range-hdr {
       display: flex;
@@ -451,47 +451,31 @@
       }
 
       window.renderZatokaWaveStrip = async function(container) {
-        if (!container || container.querySelector("#zg-wave-card")) return;
+        if (!container) return;
         const lat = 54.55, lon = 18.65;
-        const box = document.createElement("div");
-        box.id = "zg-wave-card";
-        box.className = "wx-range-card";
-
-        const hdr = document.createElement("div");
-        hdr.className = "wx-range-hdr";
-        const hL = document.createElement("span");
-        hL.textContent = "Zatoka Gdańska · Dziś";
-        const hR = document.createElement("span");
-        hR.textContent = "Waves, m";
-        hdr.append(hL, hR);
-
-        const row = document.createElement("div");
-        row.className = "wx-range-row";
-        const lbl = document.createElement("span");
-        lbl.className = "wx-range-lbl";
-        lbl.textContent = "Waves";
-        const ico = document.createElement("span");
-        ico.style.textAlign = "center";
-        ico.textContent = "🌊";
-        const vMin = document.createElement("span");
-        vMin.className = "wx-range-val";
-        vMin.textContent = "–";
-        const bar = document.createElement("div");
-        bar.className = "wx-range-bar";
-        const fill = document.createElement("div");
-        fill.className = "wx-range-fill";
-        fill.style.cssText = "left:15%;width:45%;background:linear-gradient(90deg,#38bdf8,#0066ff);";
-        const dot = document.createElement("div");
-        dot.className = "wx-range-dot";
-        dot.style.cssText = "left:40%;background:#0066ff;";
-        bar.append(fill, dot);
-        const vMax = document.createElement("span");
-        vMax.className = "wx-range-val";
-        vMax.textContent = "–";
-
-        row.append(lbl, ico, vMin, bar, vMax);
-        box.append(hdr, row);
-        container.appendChild(box);
+        let box = container.querySelector("#zg-wave-card");
+        if (!box) {
+          box = document.createElement("div");
+          box.id = "zg-wave-card";
+          box.className = "wx-range-card";
+          box.innerHTML = `
+            <div class="wx-range-hdr">
+              <span>Zatoka Gdańska · Dziś</span>
+              <span id="zg-w-hdr-r">Waves, m (ładowanie...)</span>
+            </div>
+            <div class="wx-range-row">
+              <span class="wx-range-lbl">Waves</span>
+              <span style="text-align:center;">🌊</span>
+              <span class="wx-range-val" id="zg-w-min">–</span>
+              <div class="wx-range-bar">
+                <div class="wx-range-fill" id="zg-w-fill" style="left:15%;width:45%;background:linear-gradient(90deg,#38bdf8,#0066ff);"></div>
+                <div class="wx-range-dot" id="zg-w-dot" style="left:40%;background:#0066ff;"></div>
+              </div>
+              <span class="wx-range-val" id="zg-w-max">–</span>
+            </div>
+          `;
+          container.prepend(box);
+        }
 
         try {
           const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
@@ -500,7 +484,10 @@
           const data = await res.json();
           const raw = data?.hourly?.wave_height || [];
           const vals = raw.filter(v => typeof v === "number" && !Number.isNaN(v));
-          if (!vals.length) return;
+          if (!vals.length) {
+            box.querySelector("#zg-w-hdr-r").textContent = "Waves, m (brak danych)";
+            return;
+          }
 
           const minV = Math.min(...vals);
           const maxV = Math.max(...vals);
@@ -512,14 +499,14 @@
           const widthPct = Math.max(8, Math.min(100 - leftPct, ((maxV - minV) / scaleMax) * 100));
           const dotPct = Math.max(0, Math.min(100, (curV / scaleMax) * 100));
 
-          vMin.textContent = minV.toFixed(1);
-          vMax.textContent = maxV.toFixed(1);
-          fill.style.left = leftPct + "%";
-          fill.style.width = widthPct + "%";
-          dot.style.left = dotPct + "%";
-          hR.textContent = `Waves, m (teraz ${curV.toFixed(1)})`;
+          box.querySelector("#zg-w-min").textContent = minV.toFixed(1);
+          box.querySelector("#zg-w-max").textContent = maxV.toFixed(1);
+          box.querySelector("#zg-w-fill").style.left = leftPct + "%";
+          box.querySelector("#zg-w-fill").style.width = widthPct + "%";
+          box.querySelector("#zg-w-dot").style.left = dotPct + "%";
+          box.querySelector("#zg-w-hdr-r").textContent = `Waves, m (teraz ${curV.toFixed(1)})`;
         } catch (_) {
-          hR.textContent = "Waves, m (brak)";
+          box.querySelector("#zg-w-hdr-r").textContent = "Waves, m (błąd API)";
         }
       };
 
@@ -576,7 +563,9 @@
         activeMod = mod || null;
 
         if (mod && typeof mod.render === "function") {
-          mod.render(body, map);
+          try { mod.render(body, map); } catch (e) {
+            body.innerHTML = "<p style='color:#dc2626'>Błąd modułu: " + e.message + "</p>";
+          }
         } else {
           body.innerHTML = "<p style='color:#64748b'>Ładowanie modułu...</p>";
         }
