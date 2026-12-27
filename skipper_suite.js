@@ -1456,36 +1456,32 @@ const hp = hypothermiaInfo(tw);
     if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
     stopAll(mapa);
   };
+
   mod.render = (box, mapa) => {
     let ancPos = null;
 
     box.innerHTML = `
       <div class="sk-card">
         <div class="sk-card-hdr"><span>Pozycja rzucenia kotwicy</span><span id="aw-rad-lbl" style="color:#51cf66;">Promień: 45 m</span></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
-          <div><span class="sk-lbl">φ (Lat)</span><input id="aw-lat" type="number" step="0.00001" placeholder="54.54120" class="sk-inp"></div>
-          <div><span class="sk-lbl">λ (Lon)</span><input id="aw-lon" type="number" step="0.00001" placeholder="18.55480" class="sk-inp"></div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
-          <button id="aw-gps" class="sk-btn-sec">📡 Z mojego GPS</button>
-          <button id="aw-pick" class="sk-btn-sec">📍 Wskaż na mapie</button>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:4px;align-items:end;">
+          <div><span class="sk-lbl">φ</span><input id="aw-lat" type="number" step="0.00001" placeholder="54.54120" class="sk-inp" style="padding:4px 5px;font-size:12px;"></div>
+          <div><span class="sk-lbl">λ</span><input id="aw-lon" type="number" step="0.00001" placeholder="18.55480" class="sk-inp" style="padding:4px 5px;font-size:12px;"></div>
+          <button id="aw-gps" class="sk-btn-sec" style="height:34px;padding:0 7px;font-size:12px;white-space:nowrap;">📡 GPS</button>
+          <button id="aw-pick" class="sk-btn-sec" style="height:34px;padding:0 7px;font-size:12px;white-space:nowrap;">📍 Wskaż</button>
         </div>
       </div>
 
-      <div class="sk-card">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
-          <div><span class="sk-lbl">Łańcuch / lina (m)</span><input id="aw-chain" type="number" value="30" min="5" max="300" class="sk-inp"></div>
-          <div><span class="sk-lbl">Łódź + zapas (m)</span><input id="aw-margin" type="number" value="15" min="0" max="100" class="sk-inp"></div>
+      <div class="sk-card" style="padding:7px 9px;">
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:4px;align-items:end;">
+          <div><span class="sk-lbl">Łańcuch</span><input id="aw-chain" type="number" value="30" min="5" max="300" class="sk-inp" style="height:32px;padding:3px 5px;font-size:12px;"></div>
+          <div><span class="sk-lbl">Łódź+zap.</span><input id="aw-margin" type="number" value="15" min="0" max="100" class="sk-inp" style="height:32px;padding:3px 5px;font-size:12px;"></div>
+          <button id="aw-main-btn" class="sk-btn-pri" style="height:32px;padding:0 9px;font-size:12px;background:#2f9e44;border-color:#40c057;white-space:nowrap;">🛡️ Włącz</button>
+          <button id="aw-stop" class="sk-btn-sec" style="height:32px;padding:0 8px;font-size:12px;white-space:nowrap;">⏹️ Stop</button>
         </div>
       </div>
 
-      <div id="aw-status" class="sk-card" style="color:#b0b8c4;line-height:1.35;">
+      <div id="aw-status" class="sk-card" style="color:#b0b8c4;line-height:1.35;padding:6px 8px;">
         Ustaw pozycję kotwicy (GPS lub kliknięciem na mapie) i włącz strażnika.
-      </div>
-
-      <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:5px;">
-        <button id="aw-main-btn" class="sk-btn-pri" style="background:#2f9e44;border-color:#40c057;">🛡️ Włącz strażnika</button>
-        <button id="aw-stop" class="sk-btn-sec">⏹️ Stop / Wyczyść</button>
       </div>
     `;
 
@@ -1495,6 +1491,11 @@ const hp = hypothermiaInfo(tw);
     const mainBtn = box.querySelector('#aw-main-btn');
 
     const getRadius = () => (parseFloat(chainIn.value) || 30) + (parseFloat(marginIn.value) || 15);
+    const setIdleBtn = () => {
+      mainBtn.style.background = '#2f9e44';
+      mainBtn.style.borderColor = '#40c057';
+      mainBtn.textContent = '🛡️ Włącz';
+    };
 
     function setCircleColor(alertMode) {
       if (!mapa || !mapa.getLayer('sk-anc-line')) return;
@@ -1559,9 +1560,7 @@ const hp = hypothermiaInfo(tw);
       if (isAlarm) {
         alarmMuted = true;
         stopAlarmEffects();
-        mainBtn.style.background = '#2f9e44';
-        mainBtn.style.borderColor = '#40c057';
-        mainBtn.textContent = '🛡️ Włącz strażnika';
+        setIdleBtn();
         statusEl.innerHTML = `<span style="color:#fcc419;">🔕 Alarm wyciszony. Monitoring GPS nadal aktywny.</span>`;
         return;
       }
@@ -1616,16 +1615,14 @@ const hp = hypothermiaInfo(tw);
               if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
               mainBtn.style.background = '#e03131';
               mainBtn.style.borderColor = '#f03e3e';
-              mainBtn.textContent = '🔕 Wyłącz alarm';
+              mainBtn.textContent = '🔕 Wyłącz';
             }
           } else {
             alarmMuted = false;
             stopAlarmEffects();
             setCircleColor(false);
             statusEl.style.borderColor = '#2b3340';
-            mainBtn.style.background = '#2f9e44';
-            mainBtn.style.borderColor = '#40c057';
-            mainBtn.textContent = '🛡️ Włącz strażnika';
+            setIdleBtn();
             statusEl.innerHTML = `<span style="color:#51cf66;font-weight:700;">🟢 Bezpiecznie: ${d} m / ${r} m</span> <span style="color:#b0b8c4;">(GPS ±${acc} m)</span>`;
           }
         },
@@ -1639,13 +1636,10 @@ const hp = hypothermiaInfo(tw);
       ancPos = null;
       statusEl.style.borderColor = '#2b3340';
       statusEl.textContent = '⏹️ Strażnik zatrzymany. Wyczyszczono.';
-      mainBtn.style.background = '#2f9e44';
-      mainBtn.style.borderColor = '#40c057';
-      mainBtn.textContent = '🛡️ Włącz strażnika';
-      };
+      setIdleBtn();
+    };
   };
 })();
-// === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
 // === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'logbook');
