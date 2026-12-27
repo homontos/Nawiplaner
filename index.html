@@ -267,7 +267,7 @@
   <script src="sar_dryf.js"></script>
   <script src="skipper_suite.js"></script>
   <script>
-    const MAPA1_BASE = "https://github.io";
+    const MAPA1_BASE = "https://github.io" + "/mapa1";
     let activeMod = null;
     let aisVisible = true;
     let bhmwVisible = true;
@@ -280,20 +280,20 @@
       zoom: 10,
       style: {
         version: 8,
-            sources: {
+        sources: {
           "base-tiles": {
             type: "raster",
-            tiles: ["https://stadiamaps.com{z}/{x}/{y}.png?api_key=58aebaa5-926d-4ce4-8f06-a39507448b70"],
+            tiles: ["https://stadiamaps.com" + "/tiles/alidade_smooth/{z}/{x}/{y}.png?api_key=58aebaa5-926d-4ce4-8f06-a39507448b70"],
             tileSize: 256
           },
           "emodnet-bathy": {
             type: "raster",
-            tiles: ["https://emodnet-bathymetry.eu{bbox-epsg-3857}"],
+            tiles: ["https://emodnet-bathymetry.eu" + "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image/png&TRANSPARENT=true&LAYERS=emodnet:mean_atlas_land,emodnet:contours&CRS=EPSG:3857&STYLES=&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}"],
             tileSize: 256
           },
           "openseamap": {
             type: "raster",
-            tiles: ["https://openseamap.org{z}/{x}/{y}.png"],
+            tiles: ["https://openseamap.org" + "/seamark/{z}/{x}/{y}.png"],
             tileSize: 256
           }
         },
@@ -454,9 +454,9 @@
     async function refreshWeather() {
       const c = map.getCenter();
       try {
-              const [wRes, mRes] = await Promise.all([
-          fetch(`https://open-meteo.com{c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=temperature_2m,wind_speed_10m,wind_gusts_10m&wind_speed_unit=kn`),
-          fetch(`https://open-meteo.com{c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wave_height,wave_period,sea_surface_temperature`)
+        const [wRes, mRes] = await Promise.all([
+          fetch("https://open-meteo.com" + `/v1/forecast?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=temperature_2m,wind_speed_10m,wind_gusts_10m&wind_speed_unit=kn`),
+          fetch("https://open-meteo.com" + `/v1/marine?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wave_height,wave_period,sea_surface_temperature`)
         ]);
         const w = await wRes.json();
         const m = await mRes.json();
