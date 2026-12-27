@@ -265,3 +265,216 @@
   <script src="flota_cieni.js"></script>
   <script src="sar_dryf.js"></script>
   <script src="skipper_suite.js"></script>
+  <script>
+    const MAPA1_BASE = "https://github.io";
+    let activeMod = null;
+    let aisVisible = true;
+    let bhmwVisible = true;
+    let userCoords = [18.65, 54.55];
+
+    // 1. INICJALIZACJA MAPY ENC (STADIA + EMODNET + OPENSEAMAP)
+    var map = new maplibregl.Map({
+      container: "map",
+      center: [18.65, 54.55],
+      zoom: 10,
+      style: {
+        version: 8,
+        sources: {
+          "base-tiles": {
+            type: "raster",
+            tiles: ["https://stadiamaps.com{z}/{x}/{y}.png?api_key=58aebaa5-926d-4ce4-8f06-a39507448b70"],
+            tileSize: 256
+          },
+          "emodnet-bathy": {
+            type: "raster",
+            tiles: ["https://emodnet-bathymetry.eu{bbox-epsg-3857}"],
+            tileSize: 256
+          },
+          "openseamap": {
+            type: "raster",
+            tiles: ["https://openseamap.org{z}/{x}/{y}.png"],
+            tileSize: 256
+          }
+        },
+        layers: [
+          { id: "base", type: "raster", source: "base-tiles" },
+          { id: "bathy", type: "raster", source: "emodnet-bathy", paint: { "raster-opacity": 0.55 } },
+          { id: "seamark", type: "raster", source: "openseamap" }
+        ]
+      }
+    });
+
+    // 2. WARSTWY STATKÓW AIS NA ŻYWO Z MAPA1
+    map.on("load", () => {
+      map.addSource("ais-src", {
+        type: "geojson",
+        data: MAPA1_BASE + "/statki.geojson"
+      });
+
+      map.addLayer({
+        id: "statki-postoj",
+        type: "circle",
+        source: "ais-src",
+        filter: ["<=", ["coalesce", ["get", "speed"], ["get", "sog"], 0], 0.5],
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#38bdf8",
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#0f172a"
+        }
+      });
+
+      map.addLayer({
+        id: "statki-ruch",
+        type: "circle",
+        source: "ais-src",
+        filter: [">", ["coalesce", ["get", "speed"], ["get", "sog"], 0], 0.5],
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#22c55e",
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#0f172a"
+        }
+      });
+
+      // Odświeżanie AIS co 2 minuty
+      setInterval(() => {
+        const src = map.getSource("ais-src");
+        if (src) src.setData(MAPA1_BASE + "/statki.geojson?t=" + Date.now());
+      }, 120000);
+
+      refreshWeather();
+    });
+
+    // 3. OBSŁUGA SZUFLADY ORCA I TWOICH MODUŁÓW
+    function openModule(modId, fallbackTitle) {
+      const mods = window.SKIPPER_MODULES || [];
+      const mod = mods.find(m => m.id === modId);
+      const body = document.getElementById("dr-body");
+      const titleEl = document.getElementById("dr-title");
+      const drawer = document.getElementById("orca-drawer");
+
+      if (activeMod && typeof activeMod.onClose === "function") {
+        try { activeMod.onClose(map); } catch (e) {}
+      }
+
+      body.innerHTML = "";
+      titleEl.textContent = (mod && mod.title) ? mod.title : fallbackTitle;
+      activeMod = mod || null;
+
+      if (mod && typeof mod.render === "function") {
+        mod.render(body, map);
+      } else {
+        body.innerHTML = "<p style='color:#94a3b8'>Ładowanie modułu...</p>";
+      }
+
+      drawer.classList.remove("minimized");
+      drawer.classList.add("open");
+      document.getElementById("dr-min-btn").textContent = "🔽 Mapa";
+    }
+
+    // Kompatybilność z sar_dryf.js (window.pokazSzczegoly)
+    window.pokazSzczegoly = function(tytul, elementDOM) {
+      const body = document.getElementById("dr-body");
+      document.getElementById("dr-title").textContent = tytul || "Dryf SAR";
+      body.innerHTML = "";
+      if (elementDOM instanceof Node) {
+        body.appendChild(elementDOM);
+      } else if (typeof elementDOM === "string") {
+        body.innerHTML = elementDOM;
+      }
+      const drawer = document.getElementById("orca-drawer");
+      drawer.classList.remove("minimized");
+      drawer.classList.add("open");
+    };
+
+    function closeDrawer() {
+      if (activeMod && typeof activeMod.onClose === "function") {
+        try { activeMod.onClose(map); } catch (e) {}
+      }
+      activeMod = null;
+      document.getElementById("orca-drawer").classList.remove("open", "minimized");
+    }
+
+    function toggleMinimizeDrawer() {
+      const drawer = document.getElementById("orca-drawer");
+      const btn = document.getElementById("dr-min-btn");
+      drawer.classList.toggle("minimized");
+      btn.textContent = drawer.classList.contains("minimized") ? "🔼 Panel" : "🔽 Mapa";
+    }
+
+    // 4. PRZEŁĄCZNIKI GÓRNEGO PASKA (AIS, BHMW, NIGHT VISION, GPS)
+    function toggleAIS() {
+      aisVisible = !aisVisible;
+      document.getElementById("btn-ais").classList.toggle("active", aisVisible);
+      const vis = aisVisible ? "visible" : "none";
+      ["statki-postoj", "statki-ruch"].forEach(id => {
+        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+      });
+    }
+
+    function toggleBHMW() {
+      bhmwVisible = !bhmwVisible;
+      document.getElementById("btn-bhmw").classList.toggle("active", bhmwVisible);
+      if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") {
+        window.BALTYK_API.setStrefy(bhmwVisible);
+      }
+    }
+
+    function toggleNight() {
+      const on = document.body.classList.toggle("night-vision");
+      document.getElementById("btn-night").classList.toggle("night-on", on);
+    }
+
+    function formatCoord(deg, isLat) {
+      const dir = isLat ? (deg >= 0 ? "N" : "S") : (deg >= 0 ? "E" : "W");
+      const abs = Math.abs(deg);
+      const d = Math.floor(abs);
+      const m = ((abs - d) * 60).toFixed(2);
+      return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`;
+    }
+
+    function centerGPS() {
+      map.flyTo({ center: userCoords, zoom: 12 });
+    }
+
+    if ("geolocation" in navigator) {
+      navigator.geolocation.watchPosition(pos => {
+        const { latitude, longitude, speed, heading } = pos.coords;
+        userCoords = [longitude, latitude];
+        document.getElementById("hud-pos").textContent = `${formatCoord(latitude, true)} ${formatCoord(longitude, false)}`;
+        const sog = speed != null ? (speed * 1.94384).toFixed(1) : "0.0";
+        document.getElementById("hud-sog").textContent = `${sog} kt`;
+        document.getElementById("hud-cog").textContent = heading != null ? `${Math.round(heading)}°` : "---°";
+      }, null, { enableHighAccuracy: true });
+    }
+
+    // 5. POGODA NA ŻYWO (OPEN-METEO)
+    async function refreshWeather() {
+      const c = map.getCenter();
+      try {
+        const [wRes, mRes] = await Promise.all([
+          fetch(`https://open-meteo.com{c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=temperature_2m,wind_speed_10m,wind_gusts_10m&wind_speed_unit=kn`),
+          fetch(`https://open-meteo.com{c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wave_height,wave_period,sea_surface_temperature`)
+        ]);
+        const w = await wRes.json();
+        const m = await mRes.json();
+        if (w.current) {
+          document.getElementById("wx-wind").textContent = `${Math.round(w.current.wind_speed_10m)} / ${Math.round(w.current.wind_gusts_10m)} kt`;
+        }
+        if (m.current) {
+          document.getElementById("wx-wave").textContent = `${(m.current.wave_height ?? 0).toFixed(1)} m / ${Math.round(m.current.wave_period ?? 0)} s`;
+          const tAir = w.current ? Math.round(w.current.temperature_2m) : "--";
+          const tSea = m.current.sea_surface_temperature != null ? Math.round(m.current.sea_surface_temperature) : "--";
+          document.getElementById("wx-temp").textContent = `${tAir}° / ${tSea}°C`;
+        }
+      } catch (e) {}
+    }
+
+    // 6. REJESTRACJA SERVICE WORKERA (OFFLINE PWA)
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
