@@ -191,7 +191,18 @@
     body.night-vision { filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.65) contrast(1.18); }
     .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
 
-    /* >>> START: WX 48H DRAWER STRIP >>> */
+/* >>> START: WX 48H DRAWER STRIP >>> */
+    .wx48-sun {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--dim);
+      padding: 0 4px 4px 4px;
+      font-variant-numeric: tabular-nums;
+    }
     .wx48-strip {
       background: var(--surf);
       border: 1px solid var(--brd);
@@ -253,10 +264,27 @@
     .wx-lvl-ext { color: #7e22ce; }
 
     #zg-wave-card { display: none !important; }
-    #dr-body .wx-scrubber,
-    #dr-body input[type="range"].wx-slider {
-      order: 99;
-      margin-top: 12px;
+
+    /* Punkt 1: ukrycie wiersza "Punkt: ..." i przycisku "Odśwież 48h" */
+    #dr-body button[onclick*="48"],
+    #dr-body [id*="refresh-48"],
+    #dr-body [class*="refresh-48"],
+    #dr-body .wx48-strip ~ div:has(button),
+    #dr-body .wx48-strip + div > button[class*="btn"] {
+      display: none !important;
+    }
+
+    /* Punkt 2: ukrycie duplikatu wschodu/zachodu w dolnym bloku */
+    #dr-body .wx48-strip ~ div [class*="sun"],
+    #dr-body .wx48-strip ~ div:has(svg[class*="sun"]) {
+      display: none !important;
+    }
+
+    /* Punkt 3: odsunięcie suwaka na dół sekcji */
+    #dr-body input[type="range"] {
+      display: block;
+      width: 100%;
+      margin: 12px 0 4px 0 !important;
       position: relative;
       z-index: 2;
     }
@@ -513,7 +541,7 @@
         }
       }
 
-      // >>> START: WX 48H DRAWER STRIP JS >>>
+   // >>> START: WX 48H DRAWER STRIP JS >>>
       function wxCodeToIcon(code) {
         if (code === 0) return "☀️";
         if (code <= 2) return "🌤️";
@@ -585,6 +613,7 @@
           box.id = "wx48-strip";
           box.className = "wx48-strip";
           box.innerHTML = `
+            <div class="wx48-sun" id="wx48-sun">☀️ – · 🌙 –</div>
             <div class="wx48-head">
               <span id="wx48-coord">Prognoza · ${lat}°N ${lon}°E</span>
               <span id="wx48-status">ładowanie…</span>
@@ -608,7 +637,7 @@
 
         const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
         const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
-        const wUrl = `${apiW}?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&forecast_days=3&timezone=Europe%2FWarsaw`;
+        const wUrl = `${apiW}?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=sunrise,sunset&wind_speed_unit=kn&forecast_days=3&timezone=Europe%2FWarsaw`;
         const mUrl = `${apiM}?latitude=${lat}&longitude=${lon}&hourly=wave_height&forecast_days=3&timezone=Europe%2FWarsaw`;
 
         try {
@@ -617,6 +646,14 @@
           const m = await mRes.json();
           const times = w?.hourly?.time || [];
           if (!times.length) throw new Error("no data");
+
+          const sunEl = box.querySelector("#wx48-sun");
+          const sr = w?.daily?.sunrise?.[0];
+          const ss = w?.daily?.sunset?.[0];
+          if (sunEl && sr && ss) {
+            const fmt = (iso) => new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+            sunEl.textContent = `☀️ ${fmt(sr)} · 🌙 ${fmt(ss)}`;
+          }
 
           const now = Date.now();
           let baseIdx = 0;
@@ -668,7 +705,6 @@
         }
       };
       // <<< END: WX 48H DRAWER STRIP JS <<<
-
       map.on("style.load", dodajWarstwyMorskieIStatki);
 
       map.on("load", () => {
@@ -735,7 +771,7 @@
       window.openModule = function(modId, fallbackTitle) {
         document.getElementById("layers-pop").classList.remove("open");
         document.getElementById("rec-pop").classList.remove("open");
-        const mods = window.SKIPPER_MODULES || [];
+       const mods = window.SKIPPER_MODULES || [];
         const mod = mods.find(m => m.id === modId);
         const body = document.getElementById("dr-body");
         const titleEl = document.getElementById("dr-title");
@@ -746,7 +782,9 @@
         }
 
         body.innerHTML = "";
-        titleEl.textContent = (mod && mod.title) ? mod.title : fallbackTitle;
+        titleEl.textContent = (modId === "okno-pogodowe")
+          ? "Pogoda 48h + Hipotermia"
+          : ((mod && mod.title) ? mod.title : fallbackTitle);
         activeMod = mod || null;
 
         if (mod && typeof mod.render === "function") {
@@ -760,13 +798,32 @@
         if (modId === "okno-pogodowe") {
           wxSelectedCoords = null;
           window.renderWx48Strip(body);
+
+          // Punkt 1 i 3: ukrycie wiersza "Punkt: ... / Odśwież 48h" i przeniesienie suwaka pod kafelki
+          setTimeout(() => {
+            body.querySelectorAll("button").forEach((btn) => {
+              if (/odśwież\s*48/i.test(btn.textContent || "")) {
+                const row = btn.parentElement;
+                if (row && row.children.length <= 2 && /punkt/i.test(row.textContent || "")) {
+                  row.style.display = "none";
+                } else {
+                  btn.style.display = "none";
+                }
+              }
+            });
+
+            const slider = body.querySelector('input[type="range"]');
+            if (slider) {
+              const card = slider.closest(".sk-card") || slider.parentElement;
+              if (card) card.appendChild(slider);
+            }
+          }, 50);
         }
 
         drawer.classList.remove("minimized");
         drawer.classList.add("open");
         document.getElementById("dr-min-btn").textContent = "Mapa";
       };
-
       window.openInstruments = function() {
         document.getElementById("layers-pop").classList.remove("open");
         document.getElementById("rec-pop").classList.remove("open");
