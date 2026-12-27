@@ -742,11 +742,21 @@ function aktualizujMojaLodz() {
       map.on("style.load", aktualizujMojaLodz);
 
       window.centerGPS = function() {
+        enablePhoneCompass();
         aktualizujMojaLodz();
         map.flyTo({ center: userCoords, zoom: 13 });
       };
 
       let liveHdg = null;
+      let hasAbsCompass = false;
+      let compassStarted = false;
+
+      function getScreenAngle() {
+        if (screen.orientation && typeof screen.orientation.angle === "number") {
+          return screen.orientation.angle;
+        }
+        return (typeof window.orientation === "number") ? window.orientation : 0;
+      }
 
       function applyCourseToHud() {
         const val = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
@@ -761,17 +771,28 @@ function aktualizujMojaLodz() {
 
       function handleCompassOrientation(ev) {
         let heading = null;
+
+        // 1. iOS Safari (prawdziwy kompas magnetyczny)
         if (typeof ev.webkitCompassHeading === "number" && !Number.isNaN(ev.webkitCompassHeading)) {
           heading = ev.webkitCompassHeading;
-        } else if (ev.absolute === true && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
-          heading = (360 - ev.alpha) % 360;
         }
+        // 2. Android Chrome (zdarzenie absolutne z północą)
+        else if (ev.type === "deviceorientationabsolute" && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
+          hasAbsCompass = true;
+          heading = (360 - ev.alpha + getScreenAngle()) % 360;
+        }
+        // 3. Fallback dla innych przeglądarek tylko gdy brak zdarzenia absolutnego
+        else if (!hasAbsCompass && ev.absolute === true && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
+          heading = (360 - ev.alpha + getScreenAngle()) % 360;
+        }
+
         if (heading === null) return;
         liveHdg = ((heading % 360) + 360) % 360;
         applyCourseToHud();
       }
 
       async function enablePhoneCompass() {
+        if (compassStarted) return;
         try {
           if (
             typeof DeviceOrientationEvent !== "undefined" &&
@@ -780,17 +801,21 @@ function aktualizujMojaLodz() {
             const res = await DeviceOrientationEvent.requestPermission();
             if (res !== "granted") return;
           }
+          compassStarted = true;
+          window.addEventListener("deviceorientationabsolute", handleCompassOrientation, true);
           window.addEventListener("deviceorientation", handleCompassOrientation, true);
         } catch (e) {}
       }
 
+      // Na Androidzie uruchomi się od razu bez kliknięcia
       if (
         typeof DeviceOrientationEvent !== "undefined" &&
         typeof DeviceOrientationEvent.requestPermission !== "function"
       ) {
-        window.addEventListener("deviceorientation", handleCompassOrientation, true);
+        enablePhoneCompass();
       }
 
+      // Na iOS iPhone uruchomi się po pierwszym dotknięciu ekranu lub przycisku GPS
       document.addEventListener("pointerdown", function onceCompass() {
         enablePhoneCompass();
         document.removeEventListener("pointerdown", onceCompass);
@@ -832,4 +857,3 @@ function aktualizujMojaLodz() {
   </script>
 </body>
 </html>
-     
