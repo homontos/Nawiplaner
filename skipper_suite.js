@@ -660,13 +660,14 @@ ${rteptsXml}
     if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
     if (ptMarker) { ptMarker.remove(); ptMarker = null; }
   };
+
   mod.render = (box, mapa) => {
     const c = mapa ? mapa.getCenter() : { lat: 54.55, lng: 18.65 };
     let target = [c.lng, c.lat];
     let data = null;
 
     box.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <div id="ow-top-row" style="display:none;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span id="ow-coords" style="font-size:10px;color:#b0b8c4;font-family:monospace;">Punkt: ${target[1].toFixed(3)}°N, ${target[0].toFixed(3)}°E</span>
         <button id="ow-ref" class="sk-btn-pri" style="padding:3px 8px;font-size:10px;">Odśwież 48h</button>
       </div>
@@ -675,10 +676,11 @@ ${rteptsXml}
 
     const bodyEl = box.querySelector('#ow-body');
     const coordsEl = box.querySelector('#ow-coords');
+    const refBtn = box.querySelector('#ow-ref');
 
     function setPoint(lngLat) {
       target = [lngLat.lng, lngLat.lat];
-      coordsEl.textContent = `Punkt: ${target[1].toFixed(3)}°N, ${target[0].toFixed(3)}°E`;
+      if (coordsEl) coordsEl.textContent = `Punkt: ${target[1].toFixed(3)}°N, ${target[0].toFixed(3)}°E`;
       if (mapa) {
         if (!ptMarker) {
           const el = document.createElement('div');
@@ -707,6 +709,9 @@ ${rteptsXml}
         ]);
         data = { w: wRes, m: mRes };
         renderForecast();
+        if (typeof window.renderWx48Strip === 'function') {
+          window.renderWx48Strip(box.parentElement || box);
+        }
       } catch (err) {
         bodyEl.innerHTML = `<div class="sk-card" style="color:#f03e3e;">Błąd: ${err.message}</div>`;
       }
@@ -714,17 +719,13 @@ ${rteptsXml}
 
     function renderForecast() {
       const nowH = new Date().getHours();
-      const sr = data?.w?.daily?.sunrise?.[0] ? new Date(data.w.daily.sunrise[0]).toTimeString().slice(0, 5) : '--:--';
-      const ss = data?.w?.daily?.sunset?.[0] ? new Date(data.w.daily.sunset[0]).toTimeString().slice(0, 5) : '--:--';
 
       bodyEl.innerHTML = `
         <div class="sk-card">
           <div class="sk-card-hdr">
             <span id="ow-h-lbl">Teraz</span>
-            <span style="font-size:10px;color:#b0b8c4;">☀ ${sr} · ☾ ${ss}</span>
           </div>
-          <div id="ow-bar" style="display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;margin-bottom:5px;"></div>
-          <input id="ow-sl" type="range" min="${nowH}" max="47" value="${nowH}" style="width:100%;accent-color:#e03131;margin:0 0 6px 0;">
+          <div id="ow-bar" style="display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;margin-bottom:8px;"></div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;text-align:center;">
             <div style="background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:4px;">
               <div style="font-size:9px;color:#b0b8c4;">Wiatr / porywy</div>
@@ -739,6 +740,7 @@ ${rteptsXml}
               <div id="ow-t" style="font-weight:700;font-size:11px;color:#ffffff;">–</div>
             </div>
           </div>
+          <input id="ow-sl" type="range" min="${nowH}" max="47" value="${nowH}" style="width:100%;accent-color:#e03131;margin:10px 0 2px 0;">
         </div>
         <div class="sk-card" id="ow-hypo"></div>
       `;
@@ -788,7 +790,7 @@ ${rteptsXml}
       updateHour(nowH);
     }
 
-    box.querySelector('#ow-ref').onclick = loadData;
+    if (refBtn) refBtn.onclick = loadData;
   };
 })();
 // === MODUŁ 3: PORTY WYBRZEŻA PL (OD WSCHODU DO ZACHODU + POGODA +12H) ===
