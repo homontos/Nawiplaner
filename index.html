@@ -124,8 +124,8 @@
     .sb-item:active { background: var(--surf); }
     .sb-item svg { width: 20px; height: 20px; stroke: var(--txt); fill: none; stroke-width: 1.9; flex-shrink: 0; }
 
-   #orca-drawer {
-      position: fixed; left: 0; right: 0; bottom: calc(64px + var(--sb)); height: 50vh; max-height: 50vh;
+#orca-drawer {
+      position: fixed; left: 0; right: 0; bottom: calc(64px + var(--sb)); height: 36vh; max-height: 40vh;
       background: var(--bg); border-top: 1px solid var(--brd);
       border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
       z-index: 40; display: flex; flex-direction: column;
@@ -133,24 +133,24 @@
     }
     #orca-drawer.open { transform: translateY(0); }
     #orca-drawer.open.minimized { transform: translateY(calc(100% - 56px)); }
-    #orca-drawer[data-mod="okno-pogodowe"] { height: 50vh; max-height: 50vh; }
-    .dr-grab { width: 36px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 8px auto 2px auto; }
+    #orca-drawer[data-mod="okno-pogodowe"] { height: 34vh; max-height: 38vh; }
+    .dr-grab { width: 36px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 6px auto 2px auto; }
     .dr-header {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 6px 16px 10px 16px; border-bottom: 1px solid var(--brd); flex-shrink: 0;
+      padding: 4px 14px 8px 14px; border-bottom: 1px solid var(--brd); flex-shrink: 0;
     }
     .dr-title { font-size: 15px; font-weight: 700; color: var(--txt); }
     .dr-controls { display: flex; gap: 6px; }
     .dr-btn {
       background: var(--surf); border: 1px solid var(--brd); color: var(--txt);
-      border-radius: 10px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+      border-radius: 10px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
     .dr-btn.close { background: #fee2e2; border-color: #fecaca; color: #dc2626; }
     #dr-body {
-      flex: 1 1 auto; min-height: 0; overflow-y: scroll; scrollbar-gutter: stable;
-      -webkit-overflow-scrolling: touch; padding: 8px 14px 8px 14px;
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable;
+      -webkit-overflow-scrolling: touch; padding: 6px 12px 6px 12px;
     }
-    #dr-body::-webkit-scrollbar { width: 6px; }
+    #dr-body::-webkit-scrollbar { width: 5px; }
     #dr-body::-webkit-scrollbar-track { background: transparent; }
     #dr-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.7); border-radius: 999px; }
     .inst-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -162,7 +162,7 @@
 
     .wx-range-card {
       background: var(--surf); border: 1px solid var(--brd); border-radius: 16px;
-      padding: 12px 14px; margin-bottom: 10px;
+      padding: 10px 12px; margin-bottom: 8px;
     }
     .wx-range-hdr {
       display: flex; justify-content: space-between; align-items: baseline;
@@ -803,7 +803,9 @@ const mods = window.SKIPPER_MODULES || [];
 
         if (modId === "okno-pogodowe") {
           wxSelectedCoords = null;
-          window.renderWx48Strip(body);
+          if (typeof window.renderWx48Strip === "function") {
+            window.renderWx48Strip(body);
+          }
 
           setTimeout(() => {
             body.querySelectorAll("button").forEach((btn) => {
