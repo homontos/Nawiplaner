@@ -157,39 +157,102 @@
       -webkit-overflow-scrolling: touch; padding: 6px 12px 6px 12px;
     }
     #dr-body::-webkit-scrollbar { width: 5px; }
-.inst-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .inst-compass-card {
-      grid-column: span 2; background: var(--surf); border: 1px solid var(--brd);
-      border-radius: 16px; padding: 10px 12px 12px 12px;
+.inst-wrap { display: flex; flex-direction: column; gap: 10px; }
+    .inst-dial-card {
+      background: #2b2f3a;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: 12px 10px 14px 10px;
+      color: #f8fafc;
     }
-    .inst-compass-top {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .inst-steer-btn {
-      width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--brd);
-      background: var(--bg); color: var(--txt); font-size: 20px; font-weight: 800;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    .inst-steer-btn.hint { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
-    .inst-compass-stage {
-      position: relative; width: 220px; height: 112px; margin: 0 auto;
-    }
-    .inst-compass-center {
-      position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
-      text-align: center; line-height: 1.05;
-    }
-    .inst-compass-hdg {
-      font-size: 28px; font-weight: 900; color: var(--txt); font-variant-numeric: tabular-nums;
-    }
-    .inst-compass-sub {
-      font-size: 10px; font-weight: 700; color: var(--dim); margin-top: 2px;
+    .inst-dial-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #cbd5e1;
+      padding: 0 4px 4px 4px;
       font-variant-numeric: tabular-nums;
     }
-    .inst-box { background: var(--surf); border: 1px solid var(--brd); border-radius: 16px; padding: 14px; text-align: center; }
-    .inst-box.wide { grid-column: span 2; }
-    .inst-lbl { font-size: 11px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: 0.5px; }
-    .inst-num { font-size: 30px; font-weight: 800; color: var(--txt); margin: 4px 0 2px 0; font-variant-numeric: tabular-nums; }
-    .inst-unit { font-size: 12px; font-weight: 600; color: var(--dim); }
+    .inst-dial-meta b { color: #22c55e; }
+    .inst-dial-stage {
+      position: relative;
+      width: 248px;
+      height: 248px;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    .inst-dial-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+    .inst-dial-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+    }
+    .inst-dial-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      margin-bottom: 2px;
+    }
+    .inst-dial-sog {
+      font-size: 44px;
+      font-weight: 800;
+      line-height: 1;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+    .inst-dial-unit {
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+    .inst-course-card {
+      background: #2b2f3a;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: 14px 16px;
+      color: #f8fafc;
+      text-align: center;
+    }
+    .inst-course-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+    }
+    .inst-course-val {
+      font-size: 42px;
+      font-weight: 800;
+      line-height: 1.1;
+      color: #fbbf24;
+      margin: 6px 0 8px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .inst-pos-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 8px;
+    }
 
     .wx-range-card {
       background: var(--surf); border: 1px solid var(--brd); border-radius: 16px;
@@ -929,35 +992,81 @@ function getRouteGuidance(coords) {
         };
       }
 
+function buildCompassTicksSvg() {
+        const cx = 140, cy = 140, rOuter = 122;
+        const labels = new Set([30, 60, 120, 150, 210, 240, 300, 330]);
+        const cardinals = { 0: "N", 90: "E", 180: "S", 270: "W" };
+        let out = "";
+
+        for (let deg = 0; deg < 360; deg += 5) {
+          const rad = ((deg - 90) * Math.PI) / 180;
+          const isMajor = deg % 30 === 0;
+          const isMid = deg % 15 === 0;
+          const len = isMajor ? 12 : (isMid ? 8 : 5);
+          const x1 = cx + (rOuter - len) * Math.cos(rad);
+          const y1 = cy + (rOuter - len) * Math.sin(rad);
+          const x2 = cx + rOuter * Math.cos(rad);
+          const y2 = cy + rOuter * Math.sin(rad);
+          out += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isMajor ? "#e2e8f0" : "#64748b"}" stroke-width="${isMajor ? "1.8" : "1"}"/>`;
+
+          if (cardinals[deg]) {
+            const rTxt = rOuter - 26;
+            const tx = cx + rTxt * Math.cos(rad);
+            const ty = cy + rTxt * Math.sin(rad);
+            const fill = deg === 0 ? "#ef4444" : "#f8fafc";
+            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="${fill}" font-size="14" font-weight="800" text-anchor="middle" dominant-baseline="central">${cardinals[deg]}</text>`;
+          } else if (labels.has(deg)) {
+            const rTxt = rOuter - 25;
+            const tx = cx + rTxt * Math.cos(rad);
+            const ty = cy + rTxt * Math.sin(rad);
+            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#cbd5e1" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central">${deg}</text>`;
+          }
+        }
+        return out;
+      }
+
       window.updateInstrumentsNav = function() {
         const g = getRouteGuidance(userCoords);
-        const hdgEl = document.getElementById("inst-compass-hdg");
-        const subEl = document.getElementById("inst-compass-sub");
-        const needle = document.getElementById("inst-brg-needle");
-        const leftBtn = document.getElementById("inst-steer-l");
-        const rightBtn = document.getElementById("inst-steer-r");
+        const hdgNum = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? ((Math.round(liveHdg) % 360) + 360) % 360
+          : (liveCog !== "---" ? ((Math.round(parseFloat(liveCog)) % 360) + 360) % 360 : 0);
 
-        const hdgVal = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
-          ? String(Math.round(liveHdg)).padStart(3, "0")
-          : liveCog;
-        if (hdgEl) hdgEl.textContent = `${hdgVal}°`;
+        const hdgLabel = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? `${String(hdgNum).padStart(3, "0")}°`
+          : (liveCog !== "---" ? `${liveCog}°` : "---°");
 
-        if (needle && g) {
-          const clamped = Math.max(-85, Math.min(85, g.diff));
-          needle.setAttribute("transform", `rotate(${clamped} 110 104)`);
+        const roseGroup = document.getElementById("inst-rose-rot");
+        if (roseGroup) {
+          roseGroup.setAttribute("transform", `rotate(${-hdgNum} 140 140)`);
         }
-        if (subEl) {
-          subEl.textContent = g
-            ? `WP${g.leg}→${g.leg + 1} · ${g.rngNm} Mm · BRG ${String(g.brg).padStart(3, "0")}° (${g.diff >= 0 ? "+" : ""}${g.diff}°)`
-            : "BRAK AKTYWNEJ TRASY";
+
+        const targetMarker = document.getElementById("inst-target-marker");
+        const targetInfo = document.getElementById("inst-target-info");
+        const legInfo = document.getElementById("inst-leg-info");
+
+        if (g && typeof g.brg === "number") {
+          const relBrg = ((g.brg - hdgNum) % 360 + 360) % 360;
+          if (targetMarker) {
+            targetMarker.style.display = "";
+            targetMarker.setAttribute("transform", `rotate(${relBrg} 140 140)`);
+          }
+          if (targetInfo) targetInfo.textContent = `${String(g.brg).padStart(3, "0")}°`;
+          if (legInfo) legInfo.textContent = `WP${g.leg}→${g.leg + 1} · ${g.rngNm} Mm`;
+        } else {
+          if (targetMarker) targetMarker.style.display = "none";
+          if (targetInfo) targetInfo.textContent = "---°";
+          if (legInfo) legInfo.textContent = "Brak trasy";
         }
-        if (leftBtn && rightBtn) {
-          const turnLeft = !!(g && g.diff < -4);
-          const turnRight = !!(g && g.diff > 4);
-          leftBtn.classList.toggle("hint", turnLeft);
-          rightBtn.classList.toggle("hint", turnRight);
-          leftBtn.style.outline = turnLeft ? "2px solid #dc2626" : "";
-          rightBtn.style.outline = turnRight ? "2px solid #dc2626" : "";
+
+        const sogEl = document.getElementById("inst-sog");
+        if (sogEl) sogEl.textContent = liveSog;
+
+        const courseEl = document.getElementById("inst-course-val");
+        if (courseEl) courseEl.textContent = hdgLabel;
+
+        const posEl = document.getElementById("inst-pos");
+        if (posEl) {
+          posEl.textContent = `φ ${formatCoord(userCoords[1], true)}  ·  λ ${formatCoord(userCoords[0], false)}`;
         }
       };
 
@@ -970,37 +1079,48 @@ function getRouteGuidance(coords) {
         }
         if (!navMode) activeMod = null;
         document.getElementById("dr-title").textContent = navMode ? "Przyrządy · Nawigacja" : "Przyrządy";
+
         const body = document.getElementById("dr-body");
         body.innerHTML = `
-          <div class="inst-grid">
-            <div class="inst-compass-card">
-              <div class="inst-compass-top">
-                <button type="button" class="inst-steer-btn" id="inst-steer-l" aria-label="Skręć w lewo">←</button>
-                <div class="inst-compass-stage">
-                  <svg viewBox="0 0 220 112" width="220" height="112" aria-hidden="true">
-                    <path d="M 18 104 A 92 92 0 0 1 202 104" fill="none" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
-                    <line id="inst-brg-needle" x1="110" y1="104" x2="110" y2="14" stroke="#dc2626" stroke-width="4" stroke-linecap="round" transform="rotate(0 110 104)"/>
-                    <circle cx="110" cy="104" r="6" fill="#0f172a"/>
-                  </svg>
-                  <div class="inst-compass-center">
-                    <div class="inst-compass-hdg" id="inst-compass-hdg">---°</div>
-                    <div class="inst-compass-sub" id="inst-compass-sub">BRAK AKTYWNEJ TRASY</div>
-                  </div>
+          <div class="inst-wrap">
+            <div class="inst-dial-card">
+              <div class="inst-dial-meta">
+                <span id="inst-leg-info">Brak trasy</span>
+                <span>Cel: <b id="inst-target-info">---°</b></span>
+              </div>
+              <div class="inst-dial-stage">
+                <svg class="inst-dial-svg" viewBox="0 0 280 280" aria-hidden="true">
+                  <circle cx="140" cy="140" r="122" fill="#20242e" stroke="#475569" stroke-width="2"/>
+                  <circle cx="140" cy="140" r="92" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>
+                  <g id="inst-rose-rot">
+                    ${buildCompassTicksSvg()}
+                  </g>
+                  <path d="M140 62 C156 92, 162 134, 158 194 L122 194 C118 134, 124 92, 140 62 Z"
+                        fill="rgba(148,163,184,0.22)" stroke="#94a3b8" stroke-width="1.6"/>
+                  <g id="inst-target-marker" style="display:none;">
+                    <polygon points="140,8 132,26 140,21 148,26" fill="#22c55e" stroke="#052e16" stroke-width="1"/>
+                  </g>
+                  <line x1="140" y1="4" x2="140" y2="30" stroke="#f97316" stroke-width="3.5" stroke-linecap="round"/>
+                </svg>
+                <div class="inst-dial-center">
+                  <div class="inst-dial-lbl">SOG</div>
+                  <div class="inst-dial-sog" id="inst-sog">${liveSog}</div>
+                  <div class="inst-dial-unit">kt</div>
                 </div>
-                <button type="button" class="inst-steer-btn" id="inst-steer-r" aria-label="Skręć w prawo">→</button>
               </div>
             </div>
-            <div class="inst-box">
-              <div class="inst-lbl">Prędkość (SOG)</div>
-              <div class="inst-num" id="inst-sog">${liveSog}</div>
-              <div class="inst-unit">kt</div>
-            </div>
-            <div class="inst-box">
-              <div class="inst-lbl">Pozycja φ / λ</div>
-              <div class="inst-num" style="font-size:14px;line-height:1.35;" id="inst-pos">${formatCoord(userCoords[1], true)}<br>${formatCoord(userCoords[0], false)}</div>
+
+            <div class="inst-course-card">
+              <div class="inst-course-top">
+                <span>KURS (HDG / COG)</span>
+                <span>GPS</span>
+              </div>
+              <div class="inst-course-val" id="inst-course-val">---°</div>
+              <div class="inst-pos-sub" id="inst-pos">φ ${formatCoord(userCoords[1], true)}  ·  λ ${formatCoord(userCoords[0], false)}</div>
             </div>
           </div>
         `;
+
         window.updateInstrumentsNav();
         const drawer = document.getElementById("orca-drawer");
         if (drawer) drawer.setAttribute("data-mod", "instruments");
