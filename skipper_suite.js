@@ -1646,8 +1646,8 @@ const hp = hypothermiaInfo(tw);
       mapa.setPaintProperty('sk-anc-fill', 'fill-color', col);
     }
 
-    function (lon, lat, fly = true) {
-      ancPos = [lon, lat];
+function drawZone(lon, lat, fly = true) {
+    ancPos = [lon, lat];
       const { r, az, sw } = syncMeta();
       if (!mapa) return;
       if (fly) mapa.flyTo({ center: ancPos, zoom: 17 });
