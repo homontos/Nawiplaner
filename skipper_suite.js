@@ -682,8 +682,19 @@ box.querySelector('#rp-nav').onclick = () => {
         slider.value = v; updateSim(v);
       }, 150);
     };
-    box.querySelector('#rp-clr').onclick = () => { wps = []; forecast = null; fuelBox.innerHTML = ''; alertsEl.innerHTML = ''; simBox.style.display = 'none'; clearMap(mapa); renderLegs(); };
-    renderLegs();
+box.querySelector('#rp-clr').onclick = () => {
+      wps = [];
+      forecast = null;
+      fuelBox.innerHTML = '';
+      alertsEl.innerHTML = '';
+      simBox.style.display = 'none';
+      window.__orcaActiveRoute = null;
+      clearMap(mapa);
+      if (typeof window.clearActiveRouteOnMap === 'function') {
+        window.clearActiveRouteOnMap();
+      }
+      renderLegs();
+    };
   };
 })();
 // === MODUŁ 2: OKNO POGODOWE 48H + HIPOTERMIA + SŁOŃCE ===
