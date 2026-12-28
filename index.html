@@ -21,7 +21,7 @@
       --shd: 0 4px 16px rgba(15, 23, 42, 0.14);
       --st: env(safe-area-inset-top, 0px);
       --sb: env(safe-area-inset-bottom, 0px);
-    }
+  }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
@@ -856,51 +856,10 @@ const mods = window.SKIPPER_MODULES || [];
 
         drawer.classList.remove("minimized");
         drawer.classList.add("open");
-        document.getElementById("dr-min-btn").textContent = "Mapa";
+document.getElementById("dr-min-btn").textContent = "Mapa";
       };
 
-      window.openInstruments = function() {
-        document.getElementById("layers-pop").classList.remove("open");
-        document.getElementById("rec-pop").classList.remove("open");
-        if (activeMod && typeof activeMod.onClose === "function") {
-          try { activeMod.onClose(map); } catch (e) {}
-        }
-        activeMod = null;
-        document.getElementById("dr-title").textContent = "Przyrządy";
-        const body = document.getElementById("dr-body");
-        body.innerHTML = `
-          <div class="inst-grid">
-            <div class="inst-box">
-              <div class="inst-lbl">SOG</div>
-              <div class="inst-num" id="inst-sog">${liveSog}</div>
-              <div class="inst-unit">Knots</div>
-            </div>
-            <div class="inst-box">
-              <div class="inst-lbl">COG</div>
-              <div class="inst-num" style="color:#0066ff;" id="inst-cog">${liveCog}°</div>
-              <div class="inst-unit">True</div>
-            </div>
-            <div class="inst-box">
-              <div class="inst-lbl">Wiatr</div>
-              <div class="inst-num" style="font-size:24px;">${liveWind}</div>
-              <div class="inst-unit">kt</div>
-            </div>
-            <div class="inst-box">
-              <div class="inst-lbl">Fala</div>
-              <div class="inst-num" style="font-size:24px;">${liveWave}</div>
-              <div class="inst-unit">m</div>
-            </div>
-            <div class="inst-box wide">
-              <div class="inst-lbl">Pozycja GPS</div>
-              <div class="inst-num" style="font-size:18px;" id="inst-pos">${formatCoord(userCoords[1], true)} · ${formatCoord(userCoords[0], false)}</div>
-            </div>
-          </div>
-        `;
-        const drawer = document.getElementById("orca-drawer");
-        if (drawer) drawer.setAttribute("data-mod", "instruments");
-        drawer.classList.remove("minimized");
-        drawer.classList.add("open");
-function getRouteGuidance(coords) {
+      function getRouteGuidance(coords) {
         const route = window.__orcaActiveRoute;
         if (!route || !Array.isArray(route.wps) || route.wps.length < 2) return null;
         const idx = Math.min(route.activeLegIdx || 0, route.wps.length - 2);
@@ -995,6 +954,8 @@ function getRouteGuidance(coords) {
         drawer.classList.add("open");
         document.getElementById("dr-min-btn").textContent = "Mapa";
       };
+
+
 
       window.pokazSzczegoly = function(tytul, elementDOM) {
         const body = document.getElementById("dr-body");
