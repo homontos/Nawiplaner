@@ -526,14 +526,14 @@ box.querySelector('#rp-nav').onclick = () => {
         alertsEl.innerHTML = `<div class="sk-card" style="color:#ff922b;padding:5px 8px;">⚠️ Wyznacz min. 2 punkty trasy na mapie.</div>`;
         return;
       }
-      const stats = getRouteStats();
-      drawRoute(mapa);
-      renderLegs();
+      const sunsetIso = forecast?.w?.daily?.sunset?.[0] || null;
       const routeData = {
         wps: wps.map(p => [p[0], p[1]]),
         legs: stats.legs,
         totalDist: stats.totalDist,
         spd: stats.spd,
+        forecast,
+        sunsetIso,
         activeLegIdx: 0,
         name: `Trasa ${new Date().toISOString().slice(0, 10)}`
       };
@@ -663,14 +663,25 @@ box.querySelector('#rp-nav').onclick = () => {
         return;
       }
 
-      const { end } = getRouteStats();
-      const sunset = forecast?.w?.daily?.sunset?.[0] ? new Date(forecast.w.daily.sunset[0]) : null;
-      if (sunset) {
-        const sTime = sunset.toTimeString().slice(0, 5);
-        alertsEl.innerHTML = end > sunset
-          ? `<div class="sk-card" style="padding:5px 8px;color:#fca5a5;border-color:#e03131;">⚠️ Zachód o <b>${sTime}</b> — powrót (${end.toTimeString().slice(0, 5)}) po zmroku!</div>`
-          : `<div class="sk-card" style="padding:5px 8px;color:#86efac;border-color:#51cf66;">☀️ Powrót przed zachodem słońca (${sTime}).</div>`;
-      } else alertsEl.innerHTML = '';
+function renderSunsetAlert() {
+        const { end } = getRouteStats();
+        const sunsetIso = forecast?.w?.daily?.sunset?.[0] || window.__orcaActiveRoute?.sunsetIso || null;
+        const sunset = sunsetIso ? new Date(sunsetIso) : null;
+        if (sunset) {
+          const sTime = sunset.toTimeString().slice(0, 5);
+          alertsEl.innerHTML = end > sunset
+            ? `<div class="sk-card" style="padding:5px 8px;color:#fca5a5;border-color:#e03131;">⚠️ Zachód o <b>${sTime}</b> — powrót (${end.toTimeString().slice(0, 5)}) po zmroku!</div>`
+            : `<div class="sk-card" style="padding:5px 8px;color:#86efac;border-color:#51cf66;">☀️ Powrót przed zachodem słońca (${sTime}).</div>`;
+        } else {
+          alertsEl.innerHTML = '';
+        }
+      }
+
+      renderSunsetAlert();
+      if (window.__orcaActiveRoute) {
+        window.__orcaActiveRoute.forecast = forecast;
+        window.__orcaActiveRoute.sunsetIso = forecast?.w?.daily?.sunset?.[0] || null;
+      }
 
       simBox.style.display = 'block'; slider.value = 0; updateSim(0);
     };
@@ -699,11 +710,34 @@ box.querySelector('#rp-clr').onclick = () => {
 renderLegs();
     };
 
-    if (!wps.length && window.__orcaActiveRoute && Array.isArray(window.__orcaActiveRoute.wps)) {
-      wps = window.__orcaActiveRoute.wps.map(p => [p[0], p[1]]);
+const activeRoute = window.__orcaActiveRoute;
+    if (activeRoute && Array.isArray(activeRoute.wps) && activeRoute.wps.length >= 2) {
+      if (!wps.length) {
+        wps = activeRoute.wps.map(p => [p[0], p[1]]);
+      }
+      if (!forecast && activeRoute.forecast) {
+        forecast = activeRoute.forecast;
+      }
       if (mapa) drawRoute(mapa);
+      renderLegs();
+
+      const sunsetIso = forecast?.w?.daily?.sunset?.[0] || activeRoute.sunsetIso || null;
+      if (sunsetIso) {
+        const { end } = getRouteStats();
+        const sunset = new Date(sunsetIso);
+        const sTime = sunset.toTimeString().slice(0, 5);
+        alertsEl.innerHTML = end > sunset
+          ? `<div class="sk-card" style="padding:5px 8px;color:#fca5a5;border-color:#e03131;">⚠️ Zachód o <b>${sTime}</b> — powrót (${end.toTimeString().slice(0, 5)}) po zmroku!</div>`
+          : `<div class="sk-card" style="padding:5px 8px;color:#86efac;border-color:#51cf66;">☀️ Powrót przed zachodem słońca (${sTime}).</div>`;
+      }
+
+      if (forecast) {
+        simBox.style.display = 'block';
+        updateSim(parseInt(slider.value, 10) || 0);
+      }
+    } else {
+      renderLegs();
     }
-    renderLegs();
   };
 })();
 // === MODUŁ 2: OKNO POGODOWE 48H + HIPOTERMIA + SŁOŃCE ===
