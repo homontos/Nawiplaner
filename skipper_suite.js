@@ -61,6 +61,13 @@
     #sk-sub.compact .sk-tgl { width:32px !important; padding:0 !important; justify-content:center !important; }
     #sk-sub.compact .sk-tgl .sk-lbl-pop { max-width:0; opacity:0; margin:0; }
     body.sk-night-vision { filter: sepia(100%) hue-rotate(-50deg) saturate(450%) brightness(0.65) contrast(1.2); }
+  #sk-sub .sk-b[data-mod-id="anchor-watch"].anchor-running,
+    .bottom-nav [data-module="anchor-watch"].anchor-running,
+    [data-anchor-btn].anchor-running {
+      background: #dc2626 !important;
+      border-color: #f87171 !important;
+      color: #ffffff !important;
+    }
   `;
   document.head.appendChild(st);
 
@@ -172,6 +179,7 @@
       b.type = 'button';
       b.className = 'sk-b';
       b.title = m.title;
+      b.dataset.modId = m.id;
       b.innerHTML = `${m.svg}<span class="sk-lbl-pop">${m.title}</span>`;
       b.onclick = () => {
         sub.classList.add('compact');
@@ -1476,7 +1484,13 @@ const hp = hypothermiaInfo(tw);
   let anchorMarker = null, boatMarker = null, clickHandler = null, pickMode = false;
   let watchId = null, wakeLock = null, audioCtx = null, alarmTimer = null;
   let isAlarm = false, alarmMuted = false, maxDistSeen = 0;
-
+let savedAncPos = null;
+  function setAnchorNavActive(on) {
+    window.__anchorWatchActive = Boolean(on);
+    document.querySelectorAll('[data-mod-id="anchor-watch"], [data-module="anchor-watch"], [data-anchor-btn]').forEach(el => {
+      el.classList.toggle('anchor-running', Boolean(on));
+    });
+  }
   const flashStyle = document.createElement('style');
   flashStyle.textContent = `@keyframes skAncFlash{0%,100%{background-color:rgba(220,38,38,0.08);box-shadow:inset 0 0 0 0 rgba(220,38,38,0)}50%{background-color:rgba(220,38,38,0.68);box-shadow:inset 0 0 70px 25px rgba(239,68,68,0.95)}}.sk-anc-flash{position:fixed;inset:0;pointer-events:none;z-index:9999;animation:skAncFlash .75s infinite;display:none;}`;
   document.head.appendChild(flashStyle);
@@ -1523,13 +1537,14 @@ const hp = hypothermiaInfo(tw);
     clearMap(mapa);
   }
 
-  mod.onClose = (mapa) => {
+mod.onClose = (mapa) => {
     if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
-    stopAll(mapa);
+    // Nie zatrzymuj watchPosition ani alarmu — tylko odśwież czerwone podświetlenie ikony
+    setAnchorNavActive(watchId !== null);
   };
 
   mod.render = (box, mapa) => {
-    let ancPos = null;
+    let ancPos = savedAncPos;
 
     box.innerHTML = `
       <style>
@@ -1648,6 +1663,7 @@ const hp = hypothermiaInfo(tw);
 
 function drawZone(lon, lat, fly = true) {
     ancPos = [lon, lat];
+  savedAncPos = ancPos;
       const { r, az, sw } = syncMeta();
       if (!mapa) return;
       if (fly) mapa.flyTo({ center: ancPos, zoom: 17 });
@@ -1760,6 +1776,8 @@ const readCachedPos = () => {
         syncMainBtn();
         statusEl.textContent = 'Strażnik zatrzymany.';
         return;
+        savedAncPos = null;
+    setAnchorNavActive(false);
       }
 
       if (!ancPos) {
@@ -1778,7 +1796,7 @@ const readCachedPos = () => {
 
       statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Strażnik aktywny — czekam na GPS...</span>`;
 
-      watchId = navigator.geolocation.watchPosition(
+     watchId = navigator.geolocation.watchPosition(
         p => {
           const cur = [p.coords.longitude, p.coords.latitude];
           const acc = Math.round(p.coords.accuracy);
@@ -1829,13 +1847,14 @@ const readCachedPos = () => {
         () => { statusEl.innerHTML = `<span style="color:#b45309;font-weight:700;">Utracono sygnał GPS podczas monitorowania.</span>`; },
         { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
       );
+      setAnchorNavActive(true);
       syncMainBtn();
     };
 
     syncMeta();
     syncMainBtn();
   };
-})();
+})(); 
 // === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'logbook');
