@@ -38,7 +38,8 @@
     .sk-lbl-pop { font-size:11px; font-weight:600; color:#ffffff; white-space:nowrap; max-width:190px; overflow:hidden; opacity:1; transition:max-width 0.35s ease, opacity 0.25s ease, margin 0.35s ease; }
     #sk-sub.compact .sk-lbl-pop { max-width:0; opacity:0; margin:0; }
     #sk-sub.compact .sk-b { padding:0; justify-content:center; width:32px; }
-    #sk-win { position:fixed; top:10px; left:86px; z-index:1010; width:310px; bottom:44px; max-height:calc(100vh - 64px);
+    #sk-win { position:fixed; top:10px; bottom:44px; left:86px; z-index:1010; width:310px; max-width:calc(100vw - 94px); max-height:none; background:#14171f; border:1px solid #2b3340; border-radius:10px; box-shadow:0 12px 36px rgba(0,0,0,0.9); color:#ffffff; display:none; flex-direction:column; overflow:hidden; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+    #sk-win .sk-wb { flex:1 1 auto; min-height:0; overflow-y:auto; }
     #sk-win.open { display:flex; }
     #sk-win.minimized #sk-wb { display:none; }
     .sk-wh { display:flex; align-items:center; justify-content:space-between; padding:7px 10px; border-bottom:1.5px solid #e03131; background:#14171f; font-size:13px; font-weight:700; color:#ffffff; gap:6px; }
