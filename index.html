@@ -385,7 +385,7 @@ body.sk-drawer-min .speed-box,
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="1"/></svg>
       <span>MOB/SOS</span>
     </button>
-    <button class="tab-item" id="tab-rec" onclick="window.toggleRecPop()">
+<button class="tab-item" id="tab-rec" onclick="window.toggleRecAndInstruments()">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/></svg>
       <span id="tab-rec-lbl">REC</span>
     </button>
@@ -513,11 +513,6 @@ window.__recActive = false;
         const fab = document.getElementById("fab-layers");
         if (pop && pop.classList.contains("open") && !pop.contains(ev.target) && !fab.contains(ev.target)) {
           pop.classList.remove("open");
-        }
-        const recPop = document.getElementById("rec-pop");
-        const recTab = document.getElementById("tab-rec");
-        if (recPop && recPop.classList.contains("open") && !recPop.contains(ev.target) && !recTab.contains(ev.target)) {
-          recPop.classList.remove("open");
         }
       });
 
