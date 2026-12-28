@@ -518,7 +518,7 @@ ${rteptsXml}
       exportRouteGPX(wps);
     };
 
-    box.querySelector('#rp-nav').onclick = () => {
+box.querySelector('#rp-nav').onclick = () => {
       if (wps.length < 2) {
         alertsEl.innerHTML = `<div class="sk-card" style="color:#ff922b;padding:5px 8px;">⚠️ Wyznacz min. 2 punkty trasy na mapie.</div>`;
         return;
@@ -526,14 +526,19 @@ ${rteptsXml}
       const stats = getRouteStats();
       drawRoute(mapa);
       renderLegs();
-      window.__orcaActiveRoute = {
+      const routeData = {
         wps: wps.map(p => [p[0], p[1]]),
         legs: stats.legs,
         totalDist: stats.totalDist,
         spd: stats.spd,
-        activeLegIdx: 0
+        activeLegIdx: 0,
+        name: `Trasa ${new Date().toISOString().slice(0, 10)}`
       };
-      if (typeof window.openInstruments === 'function') {
+      window.__orcaActiveRoute = routeData;
+
+      if (typeof window.startNavigationWithRec === 'function') {
+        window.startNavigationWithRec(routeData);
+      } else if (typeof window.openInstruments === 'function') {
         window.openInstruments({ navMode: true });
       }
     };
