@@ -1688,8 +1688,6 @@ const hp = hypothermiaInfo(tw);
       };
       mapa.on('click', clickHandler);
     }
-
-    posBtn.onclick = () => {
 const readCachedPos = () => {
       const candidates = [
         window.__orcaLastPos,
