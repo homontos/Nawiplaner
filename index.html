@@ -1309,6 +1309,16 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
             sog: Number.isNaN(sogNum) ? 0 : Number(sogNum.toFixed(1)),
             cog: cogDeg ?? null
           });
+          // >>> WKLEJ TUTAJ <<<
+          if (!window.__recLastWxAt || now - window.__recLastWxAt >= 15 * 60 * 1000) {
+            window.__recLastWxAt = now;
+            const lastPt = window.__recTrack[window.__recTrack.length - 1];
+            fetchWeatherAt(pt[0], pt[1]).then(wx => {
+              if (wx && lastPt) lastPt.wx = wx;
+            });
+          }
+        }
+      }
         }
       }
 
