@@ -361,7 +361,7 @@ body.sk-drawer-min .speed-box,
     <button class="lp-row" onclick="window.toggleNight()"><span>Tryb nocny</span><span class="lp-badge" id="badge-night">OFF</span></button>
   </div>
 
-  <div id="hud-pill">
+<div id="hud-pill" onclick="window.openInstruments({ navMode: true })" style="cursor:pointer;" role="button" tabindex="0" aria-label="Przyrządy Nawigacja">
     <span class="hud-val" id="hud-sog">0.0 kt</span>
     <span class="hud-sep"></span>
     <span class="hud-val" id="hud-cog">---°</span>
