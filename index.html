@@ -316,6 +316,19 @@
       z-index: 2;
     }
     /* <<< END: WX 48H DRAWER STRIP <<< */
+    /* Podniesienie przycisku GPS i okienka kursu/prędkości, gdy szuflada jest zwinięta */
+#orca-drawer.minimized ~ .maplibregl-ctrl-bottom-right,
+#orca-drawer.minimized ~ .maplibregl-ctrl-bottom-left,
+body.drawer-minimized .maplibregl-ctrl-bottom-right,
+body.drawer-minimized .maplibregl-ctrl-bottom-left,
+body.drawer-minimized #instruments-btn,
+body.drawer-minimized #gps-btn,
+body.drawer-minimized .orca-hud-bottom,
+body.drawer-minimized .instruments-panel,
+body.drawer-minimized .speed-box {
+  bottom: 84px !important;
+  transition: bottom 0.2s ease;
+}
   </style>
 </head>
 <body>
