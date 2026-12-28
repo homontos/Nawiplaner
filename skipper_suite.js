@@ -155,6 +155,7 @@
       });
       active = null;
       win.classList.remove('open');
+      syncDrawerMinBody();
       sub.querySelectorAll('.sk-b').forEach(x => x.classList.remove('active'));
     };
         let labelsTimer = null;
@@ -172,12 +173,12 @@
         close();
         active = m;
         b.classList.add('active');
-        document.getElementById('sk-wt').textContent = m.title;
+document.getElementById('sk-wt').textContent = m.title;
         document.getElementById('sk-wmin').onclick = () => {
-      const syncDrawerMinBody = () => {
-      const isMin = win.classList.contains('open') && win.classList.contains('minimized');
-      document.body.classList.toggle('sk-drawer-min', isMin);
-    };
+          const min = win.classList.toggle('minimized');
+          syncDrawerMinBody();
+          document.getElementById('sk-wmin').textContent = min ? '▸' : '▾';
+        };
         const body = document.getElementById('sk-wb');
         body.innerHTML = '<div style="color:#8b949e;">Slot gotowy — czekam na kod modułu.</div>';
         win.classList.add('open');
