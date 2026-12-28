@@ -1758,7 +1758,7 @@ const readCachedPos = () => {
       );
     };
 
-    posBtn.onclick = () => centerOnCurrentPosition('Pozycja GPS');
+   posBtn.onclick = () => centerOnCurrentPosition('Pozycja GPS');
 
     mainBtn.onclick = async () => {
       if (isAlarm) {
@@ -1772,12 +1772,12 @@ const readCachedPos = () => {
       if (watchId !== null) {
         stopAll(mapa);
         ancPos = null;
+        savedAncPos = null;
+        setAnchorNavActive(false);
         syncMeta();
         syncMainBtn();
         statusEl.textContent = 'Strażnik zatrzymany.';
         return;
-        savedAncPos = null;
-    setAnchorNavActive(false);
       }
 
       if (!ancPos) {
@@ -1796,7 +1796,7 @@ const readCachedPos = () => {
 
       statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Strażnik aktywny — czekam na GPS...</span>`;
 
-     watchId = navigator.geolocation.watchPosition(
+      watchId = navigator.geolocation.watchPosition(
         p => {
           const cur = [p.coords.longitude, p.coords.latitude];
           const acc = Math.round(p.coords.accuracy);
@@ -1849,7 +1849,7 @@ const readCachedPos = () => {
       );
       setAnchorNavActive(true);
       syncMainBtn();
-    };
+    }; 
 
     syncMeta();
     syncMainBtn();
