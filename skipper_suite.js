@@ -1528,11 +1528,11 @@ const hp = hypothermiaInfo(tw);
         .orca-aw-title{font-size:15px;font-weight:800;color:#0f172a}
         .orca-aw-hdr-btns{display:flex;align-items:center;gap:6px}
         .orca-aw-mapbtn{height:28px;padding:0 10px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer}
-        .orca-aw-mapbtn.on{background:#dbeafe;border-color:#3b82f6;color:#0066ff}
         .orca-aw-x{width:28px;height:28px;border-radius:999px;border:1px solid #fecaca;background:#fee2e2;color:#dc2626;font-size:13px;font-weight:800;cursor:pointer}
-        .orca-aw-row1{display:grid;grid-template-columns:0.85fr 1.15fr 0.9fr;gap:6px}
-        .orca-aw-btn{height:34px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;font-size:11px;font-weight:800;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
+        .orca-aw-row1{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+        .orca-aw-btn{height:36px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;font-size:12px;font-weight:800;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
         .orca-aw-start{background:#16a34a;border-color:#15803d;color:#ffffff}
+        .orca-aw-start.armed{background:#0f172a;border-color:#0f172a;color:#ffffff}
         .orca-aw-start.alert{background:#dc2626;border-color:#b91c1c;color:#ffffff}
         .orca-aw-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:2px}
         .orca-aw-sl-lbl{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#475569;margin-bottom:2px}
@@ -1558,7 +1558,6 @@ const hp = hypothermiaInfo(tw);
         <div class="orca-aw-row1">
           <button type="button" class="orca-aw-btn" id="aw-pos-btn">POZYCJA</button>
           <button type="button" class="orca-aw-btn orca-aw-start" id="aw-main-btn">START KOTWICA</button>
-          <button type="button" class="orca-aw-btn" id="aw-stop-btn">STOP</button>
         </div>
 
         <div class="orca-aw-row2">
@@ -1582,7 +1581,7 @@ const hp = hypothermiaInfo(tw);
           <span id="aw-rad">Promień: 45 m</span>
         </div>
 
-        <div class="orca-aw-status" id="aw-status">Wskaż pozycję na mapie (Mapa), pobierz GPS (POZYCJA) i uruchom strażnika.</div>
+        <div class="orca-aw-status" id="aw-status">Pobierz GPS (POZYCJA), kliknij mapę aby wskazać punkt i uruchom strażnika.</div>
       </div>
     `;
 
@@ -1590,7 +1589,6 @@ const hp = hypothermiaInfo(tw);
     const closeBtn = box.querySelector('#aw-close-btn');
     const posBtn = box.querySelector('#aw-pos-btn');
     const mainBtn = box.querySelector('#aw-main-btn');
-    const stopBtn = box.querySelector('#aw-stop-btn');
     const azIn = box.querySelector('#aw-az');
     const swIn = box.querySelector('#aw-sw');
     const azVal = box.querySelector('#aw-az-val');
@@ -1605,16 +1603,18 @@ const hp = hypothermiaInfo(tw);
     const getAzim = () => ((parseInt(azIn.value, 10) || 0) % 360 + 360) % 360;
     const getSwing = () => Math.max(30, Math.min(360, parseInt(swIn.value, 10) || 360));
 
-    const setIdleBtn = () => {
-      mainBtn.classList.remove('alert');
-      mainBtn.textContent = 'START KOTWICA';
-    };
-
-    const setPickMode = (on) => {
-      pickMode = on;
-      mapBtn.classList.toggle('on', on);
-      if (on) statusEl.innerHTML = `<span style="color:#0066ff;font-weight:700;">Kliknij na mapie, aby ustawić pozycję rzucenia kotwicy.</span>`;
-    };
+    function syncMainBtn() {
+      mainBtn.classList.remove('armed', 'alert');
+      if (isAlarm) {
+        mainBtn.classList.add('alert');
+        mainBtn.textContent = 'WYCISZ';
+      } else if (watchId !== null) {
+        mainBtn.classList.add('armed');
+        mainBtn.textContent = 'STOP KOTWICA';
+      } else {
+        mainBtn.textContent = 'START KOTWICA';
+      }
+    }
 
     function syncMeta() {
       const r = getRadius();
@@ -1663,7 +1663,14 @@ const hp = hypothermiaInfo(tw);
       if (ancPos) drawZone(ancPos[0], ancPos[1], false);
     }));
 
-    mapBtn.onclick = () => setPickMode(!pickMode);
+    mapBtn.onclick = () => {
+      if (typeof window.toggleMinimizeDrawer === 'function') {
+        window.toggleMinimizeDrawer();
+        const drawer = document.getElementById('orca-drawer');
+        mapBtn.textContent = drawer && drawer.classList.contains('minimized') ? 'Panel' : 'Mapa';
+      }
+    };
+
     closeBtn.onclick = () => {
       if (typeof window.closeDrawer === 'function') window.closeDrawer();
       else {
@@ -1674,16 +1681,16 @@ const hp = hypothermiaInfo(tw);
 
     if (mapa) {
       clickHandler = (e) => {
-        if (!pickMode) return;
+        if (watchId !== null && !pickMode) return;
         drawZone(e.lngLat.lng, e.lngLat.lat, false);
-        setPickMode(false);
+        pickMode = false;
         statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Ustawiono kotwicę z mapy.</span>`;
       };
       mapa.on('click', clickHandler);
     }
 
     posBtn.onclick = () => {
-      setPickMode(false);
+      pickMode = true;
       const cached = window.__orcaLastPos;
       if (cached && (Date.now() - cached.timestamp) < 60000) {
         const { longitude, latitude, accuracy } = cached.coords;
@@ -1711,17 +1718,26 @@ const hp = hypothermiaInfo(tw);
       if (isAlarm) {
         alarmMuted = true;
         stopAlarmEffects();
-        setIdleBtn();
-        statusEl.innerHTML = `<span style="color:#b45309;font-weight:700;">Alarm wyciszony — monitoring GPS aktywny.</span>`;
+        syncMainBtn();
+        statusEl.innerHTML = `<span style="color:#b45309;font-weight:700;">Alarm wyciszony — kliknij STOP KOTWICA, aby zakończyć.</span>`;
+        return;
+      }
+
+      if (watchId !== null) {
+        stopAll(mapa);
+        ancPos = null;
+        syncMeta();
+        syncMainBtn();
+        statusEl.textContent = 'Strażnik zatrzymany.';
         return;
       }
 
       if (!ancPos) {
-        statusEl.innerHTML = `<span style="color:#dc2626;font-weight:700;">Najpierw wskaż pozycję (Mapa lub POZYCJA).</span>`;
+        statusEl.innerHTML = `<span style="color:#dc2626;font-weight:700;">Najpierw pobierz GPS (POZYCJA) lub kliknij mapę.</span>`;
         return;
       }
 
-      setPickMode(false);
+      pickMode = false;
       alarmMuted = false;
       maxDistSeen = 0;
       drawZone(ancPos[0], ancPos[1], true);
@@ -1730,7 +1746,6 @@ const hp = hypothermiaInfo(tw);
       if (audioCtx.state === 'suspended') audioCtx.resume();
       try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
 
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
       statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Strażnik aktywny — czekam na GPS...</span>`;
 
       watchId = navigator.geolocation.watchPosition(
@@ -1771,32 +1786,24 @@ const hp = hypothermiaInfo(tw);
               playAlarmBeep();
               alarmTimer = setInterval(playAlarmBeep, 900);
               if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
-              mainBtn.classList.add('alert');
-              mainBtn.textContent = 'WYCISZ';
             }
+            syncMainBtn();
           } else {
             alarmMuted = false;
             stopAlarmEffects();
             setZoneColor(false);
-            setIdleBtn();
+            syncMainBtn();
             statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">OK · ${d} m / ${r} m</span> · namiar ${String(brg).padStart(3,'0')}° · max ${maxDistSeen} m · GPS ±${acc} m`;
           }
         },
         () => { statusEl.innerHTML = `<span style="color:#b45309;font-weight:700;">Utracono sygnał GPS podczas monitorowania.</span>`; },
         { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
       );
-    };
-
-    stopBtn.onclick = () => {
-      stopAll(mapa);
-      ancPos = null;
-      setPickMode(false);
-      syncMeta();
-      statusEl.textContent = 'Strażnik zatrzymany.';
-      setIdleBtn();
+      syncMainBtn();
     };
 
     syncMeta();
+    syncMainBtn();
   };
 })();
 // === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
