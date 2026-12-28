@@ -887,24 +887,46 @@ const isAnchor = modId === "anchor-watch";
 document.getElementById("dr-min-btn").textContent = "Mapa";
       };
 
-      function getRouteGuidance(coords) {
+function getRouteGuidance(coords) {
         const route = window.__orcaActiveRoute;
         if (!route || !Array.isArray(route.wps) || route.wps.length < 2) return null;
-        const idx = Math.min(route.activeLegIdx || 0, route.wps.length - 2);
-        const a = route.wps[idx];
-        const b = route.wps[idx + 1];
+
+        const wps = route.wps;
+        let idx = Math.min(route.activeLegIdx || 0, wps.length - 2);
+        const cur = Array.isArray(coords) && coords.length >= 2 ? coords : wps[idx];
+        let target = wps[idx + 1];
+
         const toRad = d => (d * Math.PI) / 180;
         const toDeg = r => (r * 180) / Math.PI;
-        const dLon = toRad(b[0] - a[0]);
-        const y = Math.sin(dLon) * Math.cos(toRad(b[1]));
-        const x = Math.cos(toRad(a[1])) * Math.sin(toRad(b[1])) -
-                  Math.sin(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.cos(dLon);
+        const distNm = (a, b) => haversineNm(a, b);
+
+        if (idx < wps.length - 2 && distNm(cur, target) < 0.15) {
+          route.activeLegIdx = idx + 1;
+          idx = route.activeLegIdx;
+          target = wps[idx + 1];
+        }
+
+        const dLon = toRad(target[0] - cur[0]);
+        const y = Math.sin(dLon) * Math.cos(toRad(target[1]));
+        const x = Math.cos(toRad(cur[1])) * Math.sin(toRad(target[1])) -
+                  Math.sin(toRad(cur[1])) * Math.cos(toRad(target[1])) * Math.cos(dLon);
         const brg = (toDeg(Math.atan2(y, x)) + 360) % 360;
+
         const hdg = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
           ? liveHdg
           : (liveCog !== "---" ? parseFloat(liveCog) : 0);
+
         const diff = ((brg - hdg + 540) % 360) - 180;
-        return { leg: idx + 1, brg: Math.round(brg), diff: Math.round(diff), coords };
+        const rngNm = distNm(cur, target);
+
+        return {
+          leg: idx + 1,
+          totalLegs: wps.length - 1,
+          brg: Math.round(brg),
+          diff: Math.round(diff),
+          rngNm: Number(rngNm.toFixed(2)),
+          coords: cur
+        };
       }
 
       window.updateInstrumentsNav = function() {
@@ -926,12 +948,16 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
         }
         if (subEl) {
           subEl.textContent = g
-            ? `TRASA WP${g.leg}→${g.leg + 1}: ${String(g.brg).padStart(3, "0")}° (${g.diff >= 0 ? "+" : ""}${g.diff}°)`
+            ? `WP${g.leg}→${g.leg + 1} · ${g.rngNm} Mm · BRG ${String(g.brg).padStart(3, "0")}° (${g.diff >= 0 ? "+" : ""}${g.diff}°)`
             : "BRAK AKTYWNEJ TRASY";
         }
         if (leftBtn && rightBtn) {
-          leftBtn.classList.toggle("hint", !!(g && g.diff < -4));
-          rightBtn.classList.toggle("hint", !!(g && g.diff > 4));
+          const turnLeft = !!(g && g.diff < -4);
+          const turnRight = !!(g && g.diff > 4);
+          leftBtn.classList.toggle("hint", turnLeft);
+          rightBtn.classList.toggle("hint", turnRight);
+          leftBtn.style.outline = turnLeft ? "2px solid #dc2626" : "";
+          rightBtn.style.outline = turnRight ? "2px solid #dc2626" : "";
         }
       };
 
@@ -1463,13 +1489,72 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
           localStorage.setItem(LOGBOOK_KEY, JSON.stringify(cur.slice(0, 50)));
         } catch (_) {}
 
-        window.__recActive = false;
+window.__recActive = false;
         recLastTickMs = null;
         syncRecButtonUI();
+        window.__navActive = false;
+        syncNavStateUI();
         window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
-      };
       // <<< END: REC + LOGBOOK FUNCTIONS <<<
+window.__navActive = false;
 
+      function syncNavStateUI() {
+        const navBtn = document.getElementById("btn-nawig-active");
+        if (navBtn) navBtn.classList.toggle("active", Boolean(window.__navActive && window.__recActive));
+        window.dispatchEvent(new CustomEvent("nawiplex:nav-state", {
+          detail: { navActive: Boolean(window.__navActive), recActive: Boolean(window.__recActive) }
+        }));
+      }
+
+      window.drawActiveRouteOnMap = function(route) {
+        if (!map || !map.isStyleLoaded() || !route || !Array.isArray(route.wps) || route.wps.length < 2) return;
+        const geo = {
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: route.wps }
+        };
+        if (map.getSource("orca-active-route-src")) {
+          map.getSource("orca-active-route-src").setData(geo);
+        } else {
+          map.addSource("orca-active-route-src", { type: "geojson", data: geo });
+          map.addLayer({
+            id: "orca-active-route-line",
+            type: "line",
+            source: "orca-active-route-src",
+            paint: { "line-color": "#16a34a", "line-width": 4, "line-dasharray": [2, 1] }
+          });
+        }
+      };
+
+      window.startNavigationWithRec = async function(route) {
+        if (route && Array.isArray(route.wps) && route.wps.length >= 2) {
+          window.__orcaActiveRoute = {
+            wps: route.wps.slice(),
+            activeLegIdx: route.activeLegIdx || 0,
+            name: route.name || "Trasa"
+          };
+        }
+        window.__navActive = true;
+
+        if (!window.__recActive) {
+          await window.toggleRecAndInstruments();
+        } else {
+          window.openInstruments({ navMode: true });
+        }
+
+        if (typeof window.drawActiveRouteOnMap === "function") {
+          window.drawActiveRouteOnMap(window.__orcaActiveRoute);
+        }
+        window.updateInstrumentsNav();
+        syncNavStateUI();
+      };
+
+      window.stopNavigationAndRec = async function() {
+        window.__navActive = false;
+        if (window.__recActive) {
+          await window.toggleRecAndInstruments();
+        }
+        syncNavStateUI();
+      };
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("sw.js").catch(() => {});
       }
