@@ -174,9 +174,10 @@
         b.classList.add('active');
         document.getElementById('sk-wt').textContent = m.title;
         document.getElementById('sk-wmin').onclick = () => {
-          const min = win.classList.toggle('minimized');
-          document.getElementById('sk-wmin').textContent = min ? '▸' : '▾';
-        };
+      const syncDrawerMinBody = () => {
+      const isMin = win.classList.contains('open') && win.classList.contains('minimized');
+      document.body.classList.toggle('sk-drawer-min', isMin);
+    };
         const body = document.getElementById('sk-wb');
         body.innerHTML = '<div style="color:#8b949e;">Slot gotowy — czekam na kod modułu.</div>';
         win.classList.add('open');
