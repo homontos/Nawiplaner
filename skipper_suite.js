@@ -154,7 +154,6 @@
     };
 
     const close = () => {
-    const close = () => {
       if (active && active.onClose && typeof map !== 'undefined') active.onClose(map);
       document.querySelectorAll('[id*="sar"]').forEach(el => {
         if (el.id !== 'sk-sub' && !el.closest('#sk-sub')) el.style.display = 'none';
