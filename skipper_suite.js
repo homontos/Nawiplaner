@@ -1487,13 +1487,19 @@ const hp = hypothermiaInfo(tw);
   let anchorMarker = null, boatMarker = null, clickHandler = null, pickMode = false;
   let watchId = null, wakeLock = null, audioCtx = null, alarmTimer = null;
   let isAlarm = false, alarmMuted = false, maxDistSeen = 0;
-let savedAncPos = null;
+  let savedAncPos = null;
+
   function setAnchorNavActive(on) {
-    window.__anchorWatchActive = Boolean(on);
+    const active = Boolean(on);
+    window.__anchorWatchActive = active;
     document.querySelectorAll('[data-mod-id="anchor-watch"], [data-module="anchor-watch"], [data-anchor-btn]').forEach(el => {
-      el.classList.toggle('anchor-running', Boolean(on));
+      el.classList.toggle('anchor-running', active);
+      el.style.setProperty('background', active ? '#dc2626' : '', 'important');
+      el.style.setProperty('border-color', active ? '#f87171' : '', 'important');
+      el.style.setProperty('color', active ? '#ffffff' : '', 'important');
     });
   }
+
   const flashStyle = document.createElement('style');
   flashStyle.textContent = `@keyframes skAncFlash{0%,100%{background-color:rgba(220,38,38,0.08);box-shadow:inset 0 0 0 0 rgba(220,38,38,0)}50%{background-color:rgba(220,38,38,0.68);box-shadow:inset 0 0 70px 25px rgba(239,68,68,0.95)}}.sk-anc-flash{position:fixed;inset:0;pointer-events:none;z-index:9999;animation:skAncFlash .75s infinite;display:none;}`;
   document.head.appendChild(flashStyle);
@@ -1540,7 +1546,7 @@ let savedAncPos = null;
     clearMap(mapa);
   }
 
-mod.onClose = (mapa) => {
+  mod.onClose = (mapa) => {
     if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
     // Nie zatrzymuj watchPosition ani alarmu — tylko odśwież czerwone podświetlenie ikony
     setAnchorNavActive(watchId !== null);
@@ -1664,19 +1670,19 @@ mod.onClose = (mapa) => {
       mapa.setPaintProperty('sk-anc-fill', 'fill-color', col);
     }
 
-function drawZone(lon, lat, fly = true) {
-    ancPos = [lon, lat];
-  savedAncPos = ancPos;
+    function drawZone(lon, lat, fly = true) {
+      ancPos = [lon, lat];
+      savedAncPos = ancPos;
       const { r, az, sw } = syncMeta();
       if (!mapa) return;
       if (fly) mapa.flyTo({ center: ancPos, zoom: 17 });
 
-if (!anchorMarker) {
-  const el = document.createElement('div');
-  el.style.cssText = 'background:transparent;border:none;box-shadow:none;padding:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;';
-  el.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`;
-  anchorMarker = new maplibregl.Marker({ element: el }).setLngLat(ancPos).addTo(mapa);
-} else anchorMarker.setLngLat(ancPos);
+      if (!anchorMarker) {
+        const el = document.createElement('div');
+        el.style.cssText = 'background:transparent;border:none;box-shadow:none;padding:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;';
+        el.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`;
+        anchorMarker = new maplibregl.Marker({ element: el }).setLngLat(ancPos).addTo(mapa);
+      } else anchorMarker.setLngLat(ancPos);
 
       const poly = zoneGeoJSON(ancPos, r, az, sw);
       if (mapa.getSource('sk-anc-src')) mapa.getSource('sk-anc-src').setData(poly);
@@ -1717,12 +1723,9 @@ if (!anchorMarker) {
       };
       mapa.on('click', clickHandler);
     }
-const readCachedPos = () => {
-      const candidates = [
-        window.__orcaLastPos,
-        window.orcaLastPos,
-        window.__orcaPos,
-      ];
+
+    const readCachedPos = () => {
+      const candidates = [window.__orcaLastPos, window.orcaLastPos, window.__orcaPos];
       for (const c of candidates) {
         if (!c) continue;
         const coords = c.coords || c;
@@ -1761,7 +1764,7 @@ const readCachedPos = () => {
       );
     };
 
-   posBtn.onclick = () => centerOnCurrentPosition('Pozycja GPS');
+    posBtn.onclick = () => centerOnCurrentPosition('Pozycja GPS');
 
     mainBtn.onclick = async () => {
       if (isAlarm) {
@@ -1852,12 +1855,14 @@ const readCachedPos = () => {
       );
       setAnchorNavActive(true);
       syncMainBtn();
-    }; 
+    };
 
     syncMeta();
     syncMainBtn();
+    setAnchorNavActive(watchId !== null);
+    if (savedAncPos) drawZone(savedAncPos[0], savedAncPos[1], false);
   };
-})(); 
+})();
 // === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'logbook');
