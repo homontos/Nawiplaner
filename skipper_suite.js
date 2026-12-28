@@ -663,13 +663,15 @@ ${rteptsXml}
     const st = document.createElement('style');
     st.id = 'sk-wx-compact-css';
     st.textContent = `
-      #ow-body {
-        max-height: 44vh;
-        overflow-y: auto;
-        scrollbar-width: thin;
-        scrollbar-color: rgba(148,163,184,.75) transparent;
-        padding-right: 4px;
-      }
+#ow-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148,163,184,.75) transparent;
+  padding-right: 4px;
+}
       #ow-body::-webkit-scrollbar { width: 5px; }
       #ow-body::-webkit-scrollbar-track { background: transparent; }
       #ow-body::-webkit-scrollbar-thumb {
