@@ -1535,12 +1535,17 @@ window.clearActiveRouteOnMap = function() {
         if (map.getSource("orca-active-route-src")) map.removeSource("orca-active-route-src");
         syncNavStateUI();
       };
-      window.startNavigationWithRec = async function(route) {
+window.startNavigationWithRec = async function(route) {
         if (route && Array.isArray(route.wps) && route.wps.length >= 2) {
+          const prev = window.__orcaActiveRoute || {};
           window.__orcaActiveRoute = {
-            wps: route.wps.slice(),
+            ...prev,
+            ...route,
+            wps: route.wps.map(p => [p[0], p[1]]),
+            forecast: route.forecast || prev.forecast || null,
+            sunsetIso: route.sunsetIso || prev.sunsetIso || null,
             activeLegIdx: route.activeLegIdx || 0,
-            name: route.name || "Trasa"
+            name: route.name || prev.name || "Trasa"
           };
         }
         window.__navActive = true;
