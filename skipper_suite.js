@@ -61,12 +61,14 @@
     #sk-sub.compact .sk-tgl { width:32px !important; padding:0 !important; justify-content:center !important; }
     #sk-sub.compact .sk-tgl .sk-lbl-pop { max-width:0; opacity:0; margin:0; }
     body.sk-night-vision { filter: sepia(100%) hue-rotate(-50deg) saturate(450%) brightness(0.65) contrast(1.2); }
-  #sk-sub .sk-b[data-mod-id="anchor-watch"].anchor-running,
+    #sk-sub .sk-b[data-mod-id="anchor-watch"].anchor-running,
+    #sk-sub .sk-b[data-mod-id="anchor-watch"].anchor-running.active,
     .bottom-nav [data-module="anchor-watch"].anchor-running,
     [data-anchor-btn].anchor-running {
       background: #dc2626 !important;
       border-color: #f87171 !important;
       color: #ffffff !important;
+      box-shadow: 0 0 0 1px #fca5a5, 0 0 10px rgba(220, 38, 38, 0.75) !important;
     }
   `;
   document.head.appendChild(st);
@@ -170,6 +172,7 @@
       win.classList.remove('open');
       syncDrawerMinBody();
       sub.querySelectorAll('.sk-b').forEach(x => x.classList.remove('active'));
+    setAnchorNavActive(Boolean(window.__anchorWatchActive));
     };
         let labelsTimer = null;
     let userGpsMarker = null;
