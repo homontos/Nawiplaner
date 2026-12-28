@@ -1309,7 +1309,7 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
             sog: Number.isNaN(sogNum) ? 0 : Number(sogNum.toFixed(1)),
             cog: cogDeg ?? null
           });
-          // >>> WKLEJ TUTAJ <<<
+
           if (!window.__recLastWxAt || now - window.__recLastWxAt >= 15 * 60 * 1000) {
             window.__recLastWxAt = now;
             const lastPt = window.__recTrack[window.__recTrack.length - 1];
@@ -1319,8 +1319,29 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
           }
         }
       }
-        }
-      }
+
+      window.getLiveLogbookSnapshot = function() {
+        if (!window.__recActive) return null;
+        const now = Date.now();
+        const dt = recLastTickMs != null ? Math.max(0, now - recLastTickMs) : 0;
+        const onHold = Boolean(window.__anchorWatchActive || window.__mobActive);
+        return {
+          id: "__LIVE__",
+          isLive: true,
+          name: "Rejs " + new Date(recStartTime || now).toLocaleDateString("pl-PL"),
+          startIso: new Date(recStartTime || now).toISOString(),
+          endIso: null,
+          distanceNm: Number(recDistanceNm.toFixed(2)),
+          underwayMs: recUnderwayMs + (onHold ? 0 : dt),
+          holdMs: recHoldMs + (onHold ? dt : 0),
+          maxSog: Number(recMaxSog.toFixed(1)),
+          avgSog: recSogCount ? Number((recSogSum / recSogCount).toFixed(1)) : 0,
+          points: (window.__recTrack || []).slice(),
+          events: (window.__recEvents || []).slice(),
+          weatherStart: recWeatherStart,
+          weatherEnd: null
+        };
+      };
 
       window.addLogNote = function(text) {
         const clean = String(text || "").trim();
@@ -1401,6 +1422,7 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
           window.__recEvents = [];
           recStartTime = Date.now();
           recLastPush = 0;
+          window.__recLastWxAt = 0;
           recLastPoint = null;
           recLastTickMs = recStartTime;
           recUnderwayMs = 0;
