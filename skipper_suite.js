@@ -384,7 +384,10 @@ ${rteptsXml}
     URL.revokeObjectURL(a.href);
   }
 
-  mod.onClose = (mapa) => { if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; } clearMap(mapa); };
+mod.onClose = (mapa) => {
+    if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
+    if (!window.__orcaActiveRoute) clearMap(mapa);
+  };
   mod.render = (box, mapa) => {
     const now = new Date();
     const defTime = `${String(now.getHours()).padStart(2, '0')}:00`;
@@ -693,8 +696,14 @@ box.querySelector('#rp-clr').onclick = () => {
       if (typeof window.clearActiveRouteOnMap === 'function') {
         window.clearActiveRouteOnMap();
       }
-      renderLegs();
+renderLegs();
     };
+
+    if (!wps.length && window.__orcaActiveRoute && Array.isArray(window.__orcaActiveRoute.wps)) {
+      wps = window.__orcaActiveRoute.wps.map(p => [p[0], p[1]]);
+      if (mapa) drawRoute(mapa);
+    }
+    renderLegs();
   };
 })();
 // === MODUŁ 2: OKNO POGODOWE 48H + HIPOTERMIA + SŁOŃCE ===
