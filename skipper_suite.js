@@ -147,7 +147,13 @@
     document.body.appendChild(win);
 
     let active = null;
-    
+
+    const syncDrawerMinBody = () => {
+      const isMin = win.classList.contains('open') && win.classList.contains('minimized');
+      document.body.classList.toggle('sk-drawer-min', isMin);
+    };
+
+    const close = () => {
     const close = () => {
       if (active && active.onClose && typeof map !== 'undefined') active.onClose(map);
       document.querySelectorAll('[id*="sar"]').forEach(el => {
