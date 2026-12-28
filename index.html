@@ -151,9 +151,34 @@
       -webkit-overflow-scrolling: touch; padding: 6px 12px 6px 12px;
     }
     #dr-body::-webkit-scrollbar { width: 5px; }
-    #dr-body::-webkit-scrollbar-track { background: transparent; }
-    #dr-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.7); border-radius: 999px; }
-    .inst-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.inst-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .inst-compass-card {
+      grid-column: span 2; background: var(--surf); border: 1px solid var(--brd);
+      border-radius: 16px; padding: 10px 12px 12px 12px;
+    }
+    .inst-compass-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .inst-steer-btn {
+      width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--brd);
+      background: var(--bg); color: var(--txt); font-size: 20px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .inst-steer-btn.hint { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
+    .inst-compass-stage {
+      position: relative; width: 220px; height: 112px; margin: 0 auto;
+    }
+    .inst-compass-center {
+      position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+      text-align: center; line-height: 1.05;
+    }
+    .inst-compass-hdg {
+      font-size: 28px; font-weight: 900; color: var(--txt); font-variant-numeric: tabular-nums;
+    }
+    .inst-compass-sub {
+      font-size: 10px; font-weight: 700; color: var(--dim); margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
     .inst-box { background: var(--surf); border: 1px solid var(--brd); border-radius: 16px; padding: 14px; text-align: center; }
     .inst-box.wide { grid-column: span 2; }
     .inst-lbl { font-size: 11px; font-weight: 700; color: var(--dim); text-transform: uppercase; letter-spacing: 0.5px; }
@@ -875,6 +900,99 @@ const mods = window.SKIPPER_MODULES || [];
         if (drawer) drawer.setAttribute("data-mod", "instruments");
         drawer.classList.remove("minimized");
         drawer.classList.add("open");
+function getRouteGuidance(coords) {
+        const route = window.__orcaActiveRoute;
+        if (!route || !Array.isArray(route.wps) || route.wps.length < 2) return null;
+        const idx = Math.min(route.activeLegIdx || 0, route.wps.length - 2);
+        const a = route.wps[idx];
+        const b = route.wps[idx + 1];
+        const toRad = d => (d * Math.PI) / 180;
+        const toDeg = r => (r * 180) / Math.PI;
+        const dLon = toRad(b[0] - a[0]);
+        const y = Math.sin(dLon) * Math.cos(toRad(b[1]));
+        const x = Math.cos(toRad(a[1])) * Math.sin(toRad(b[1])) -
+                  Math.sin(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.cos(dLon);
+        const brg = (toDeg(Math.atan2(y, x)) + 360) % 360;
+        const hdg = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? liveHdg
+          : (liveCog !== "---" ? parseFloat(liveCog) : 0);
+        const diff = ((brg - hdg + 540) % 360) - 180;
+        return { leg: idx + 1, brg: Math.round(brg), diff: Math.round(diff), coords };
+      }
+
+      window.updateInstrumentsNav = function() {
+        const g = getRouteGuidance(userCoords);
+        const hdgEl = document.getElementById("inst-compass-hdg");
+        const subEl = document.getElementById("inst-compass-sub");
+        const needle = document.getElementById("inst-brg-needle");
+        const leftBtn = document.getElementById("inst-steer-l");
+        const rightBtn = document.getElementById("inst-steer-r");
+
+        const hdgVal = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? String(Math.round(liveHdg)).padStart(3, "0")
+          : liveCog;
+        if (hdgEl) hdgEl.textContent = `${hdgVal}°`;
+
+        if (needle && g) {
+          const clamped = Math.max(-85, Math.min(85, g.diff));
+          needle.setAttribute("transform", `rotate(${clamped} 110 104)`);
+        }
+        if (subEl) {
+          subEl.textContent = g
+            ? `TRASA WP${g.leg}→${g.leg + 1}: ${String(g.brg).padStart(3, "0")}° (${g.diff >= 0 ? "+" : ""}${g.diff}°)`
+            : "BRAK AKTYWNEJ TRASY";
+        }
+        if (leftBtn && rightBtn) {
+          leftBtn.classList.toggle("hint", !!(g && g.diff < -4));
+          rightBtn.classList.toggle("hint", !!(g && g.diff > 4));
+        }
+      };
+
+      window.openInstruments = function(opts) {
+        const navMode = !!(opts && opts.navMode);
+        document.getElementById("layers-pop").classList.remove("open");
+        document.getElementById("rec-pop").classList.remove("open");
+        if (activeMod && typeof activeMod.onClose === "function" && !navMode) {
+          try { activeMod.onClose(map); } catch (e) {}
+        }
+        if (!navMode) activeMod = null;
+        document.getElementById("dr-title").textContent = navMode ? "Przyrządy · Nawigacja" : "Przyrządy";
+        const body = document.getElementById("dr-body");
+        body.innerHTML = `
+          <div class="inst-grid">
+            <div class="inst-compass-card">
+              <div class="inst-compass-top">
+                <button type="button" class="inst-steer-btn" id="inst-steer-l" aria-label="Skręć w lewo">←</button>
+                <div class="inst-compass-stage">
+                  <svg viewBox="0 0 220 112" width="220" height="112" aria-hidden="true">
+                    <path d="M 18 104 A 92 92 0 0 1 202 104" fill="none" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round"/>
+                    <line id="inst-brg-needle" x1="110" y1="104" x2="110" y2="14" stroke="#dc2626" stroke-width="4" stroke-linecap="round" transform="rotate(0 110 104)"/>
+                    <circle cx="110" cy="104" r="6" fill="#0f172a"/>
+                  </svg>
+                  <div class="inst-compass-center">
+                    <div class="inst-compass-hdg" id="inst-compass-hdg">---°</div>
+                    <div class="inst-compass-sub" id="inst-compass-sub">BRAK AKTYWNEJ TRASY</div>
+                  </div>
+                </div>
+                <button type="button" class="inst-steer-btn" id="inst-steer-r" aria-label="Skręć w prawo">→</button>
+              </div>
+            </div>
+            <div class="inst-box">
+              <div class="inst-lbl">Prędkość (SOG)</div>
+              <div class="inst-num" id="inst-sog">${liveSog}</div>
+              <div class="inst-unit">kt</div>
+            </div>
+            <div class="inst-box">
+              <div class="inst-lbl">Pozycja φ / λ</div>
+              <div class="inst-num" style="font-size:14px;line-height:1.35;" id="inst-pos">${formatCoord(userCoords[1], true)}<br>${formatCoord(userCoords[0], false)}</div>
+            </div>
+          </div>
+        `;
+        window.updateInstrumentsNav();
+        const drawer = document.getElementById("orca-drawer");
+        if (drawer) drawer.setAttribute("data-mod", "instruments");
+        drawer.classList.remove("minimized");
+        drawer.classList.add("open");
         document.getElementById("dr-min-btn").textContent = "Mapa";
       };
 
@@ -1024,6 +1142,7 @@ const mods = window.SKIPPER_MODULES || [];
         if (hudCog) hudCog.textContent = `${val}°`;
         const instCog = document.getElementById("inst-cog");
         if (instCog) instCog.textContent = `${val}°`;
+        if (typeof window.updateInstrumentsNav === "function") window.updateInstrumentsNav();
         aktualizujMojaLodz();
       }
 
