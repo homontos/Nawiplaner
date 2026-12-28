@@ -1882,13 +1882,14 @@ const hp = hypothermiaInfo(tw);
     if (savedAncPos) drawZone(savedAncPos[0], savedAncPos[1], false);
   };
 })();
-// === MODUŁ 7: REJESTRATOR REC I LOGBOOK (PDF / GPX / CSV + ŚLAD NA MAPIE) ===
+// === MODUŁ 7: LOGBOOK (BEZ PRZYCISKU REC + NOTATKI + PDF Z TRASĄ SVG I POGODĄ) ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'logbook');
   if (!mod) return;
 
   const STORAGE_KEY = 'nawiplex_logbook_v1';
   let onUpdHandler = null;
+  let activeNoteTripId = null;
 
   function loadTrips() {
     try {
@@ -1984,32 +1985,179 @@ const hp = hypothermiaInfo(tw);
     downloadFile(`logbook_${d}.csv`, header + rows.join('\n'), 'text/csv;charset=utf-8');
   }
 
+  function buildTrackSvg(trip) {
+    const pts = (Array.isArray(trip.points) ? trip.points : [])
+      .filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)));
+    const events = (Array.isArray(trip.events) ? trip.events : [])
+      .filter(ev => Number.isFinite(Number(ev.lat)) && Number.isFinite(Number(ev.lon)));
+    const W = 740, H = 260, PAD = 28;
+
+    if (pts.length < 2) {
+      return `<div style="border:1px solid #cbd5e1;border-radius:10px;padding:18px;text-align:center;color:#64748b;font-size:12px;">
+        Za mało punktów GPS (${pts.length}), aby narysować wycinek trasy.
+      </div>`;
+    }
+
+    const lons = pts.map(p => Number(p.lon));
+    const lats = pts.map(p => Number(p.lat));
+    let minLon = Math.min(...lons), maxLon = Math.max(...lons);
+    let minLat = Math.min(...lats), maxLat = Math.max(...lats);
+
+    const spanLon = Math.max(maxLon - minLon, 0.004);
+    const spanLat = Math.max(maxLat - minLat, 0.004);
+    minLon -= spanLon * 0.08; maxLon += spanLon * 0.08;
+    minLat -= spanLat * 0.08; maxLat += spanLat * 0.08;
+
+    const toX = lon => PAD + ((Number(lon) - minLon) / (maxLon - minLon)) * (W - PAD * 2);
+    const toY = lat => H - PAD - ((Number(lat) - minLat) / (maxLat - minLat)) * (H - PAD * 2);
+
+    const segs = [];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const sog = Number(b.sog ?? a.sog ?? 0);
+      const stroke = sog < 1 ? '#94a3b8' : (sog < 8 ? '#0066ff' : '#0ea5e9');
+      segs.push(
+        `<line x1="${toX(a.lon).toFixed(1)}" y1="${toY(a.lat).toFixed(1)}" ` +
+        `x2="${toX(b.lon).toFixed(1)}" y2="${toY(b.lat).toFixed(1)}" ` +
+        `stroke="${stroke}" stroke-width="3.2" stroke-linecap="round" />`
+      );
+    }
+
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    const sx = toX(start.lon).toFixed(1), sy = toY(start.lat).toFixed(1);
+    const ex = toX(end.lon).toFixed(1), ey = toY(end.lat).toFixed(1);
+
+    const evMarkers = events.map((ev, i) => {
+      const x = toX(ev.lon).toFixed(1);
+      const y = toY(ev.lat).toFixed(1);
+      return `<g>
+        <circle cx="${x}" cy="${y}" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="2" />
+        <text x="${x}" y="${(Number(y) - 10).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#991b1b">${i + 1}</text>
+      </g>`;
+    }).join('');
+
+    let grid = '';
+    for (let gx = 0; gx <= 4; gx++) {
+      const x = PAD + (gx / 4) * (W - PAD * 2);
+      grid += `<line x1="${x.toFixed(1)}" y1="${PAD}" x2="${x.toFixed(1)}" y2="${H - PAD}" stroke="#e2e8f0" stroke-dasharray="3 3" />`;
+    }
+    for (let gy = 0; gy <= 3; gy++) {
+      const y = PAD + (gy / 3) * (H - PAD * 2);
+      grid += `<line x1="${PAD}" y1="${y.toFixed(1)}" x2="${W - PAD}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" />`;
+    }
+
+    return `
+      <div style="border:1px solid #cbd5e1;border-radius:12px;padding:10px;background:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:#475569;margin-bottom:6px;">
+          <span><b>Wycinek trasy GPS</b> (${pts.length} pkt)</span>
+          <span>🟢 Start · 🔵 Trasa · 🔴 Zdarzenia (${events.length}) · 🏁 Koniec</span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;background:#eff6ff;border-radius:8px;border:1px solid #dbeafe;">
+          ${grid}
+          ${segs.join('')}
+          ${evMarkers}
+          <circle cx="${sx}" cy="${sy}" r="6.5" fill="#16a34a" stroke="#ffffff" stroke-width="2" />
+          <text x="${Number(sx) + 9}" y="${Number(sy) + 4}" font-size="11" font-weight="700" fill="#14532d">START</text>
+          <circle cx="${ex}" cy="${ey}" r="6.5" fill="#0f172a" stroke="#ffffff" stroke-width="2" />
+          <text x="${Number(ex) + 9}" y="${Number(ey) + 4}" font-size="11" font-weight="700" fill="#0f172a">KONIEC</text>
+        </svg>
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:5px;">
+          <span>SW: ${minLat.toFixed(4)}°N, ${minLon.toFixed(4)}°E</span>
+          <span>NE: ${maxLat.toFixed(4)}°N, ${maxLon.toFixed(4)}°E</span>
+        </div>
+      </div>`;
+  }
+
+  function fmtWx(wx) {
+    if (!wx) return 'brak danych';
+    const w = wx.wind != null ? `${wx.wind} kt` : '—';
+    const m = wx.wave != null ? `${wx.wave} m` : '—';
+    const t = wx.temp != null ? `${wx.temp}°C` : '—';
+    return `wiatr ${w}, fala ${m}, temp. ${t}`;
+  }
+
+  function buildWeatherTimelineRows(trip) {
+    const rows = [];
+    if (trip.weatherStart) {
+      rows.push({ label: 'Start rejsu', time: fmtDate(trip.startIso), wx: trip.weatherStart });
+    }
+    (trip.points || []).filter(p => p && p.wx).forEach((p, i) => {
+      rows.push({ label: `Punkt pośredni #${i + 1}`, time: fmtDate(p.t), wx: p.wx });
+    });
+    if (trip.weatherEnd) {
+      rows.push({ label: 'Koniec rejsu', time: fmtDate(trip.endIso), wx: trip.weatherEnd });
+    }
+    if (!rows.length) {
+      return `<tr><td colspan="3">Brak zapisanych warunków pogodowych dla tego rejsu.</td></tr>`;
+    }
+    return rows.map(r =>
+      `<tr><td><b>${esc(r.label)}</b></td><td>${esc(r.time)}</td><td>${esc(fmtWx(r.wx))}</td></tr>`
+    ).join('');
+  }
+
   function exportPDF(trip) {
-    const w = window.open('', '_blank', 'width=800,height=900');
+    const w = window.open('', '_blank', 'width=860,height=980');
     if (!w) { alert('Odblokuj wyskakujące okna, aby zapisać PDF.'); return; }
-    const wxS = trip.weatherStart ? `${trip.weatherStart.wind ?? '—'} kt / fala ${trip.weatherStart.wave ?? '—'} m` : '—';
-    const wxE = trip.weatherEnd ? `${trip.weatherEnd.wind ?? '—'} kt / fala ${trip.weatherEnd.wave ?? '—'} m` : '—';
-    const evRows = (trip.events || []).map(ev =>
-      `<tr><td>${esc(fmtDate(ev.t))}</td><td>${esc(ev.type || 'NOTATKA')}</td><td>${esc(ev.text || '')}</td><td>${Number(ev.lat).toFixed(4)}°N ${Number(ev.lon).toFixed(4)}°E</td></tr>`
-    ).join('') || '<tr><td colspan="4">Brak zdarzeń / notatek</td></tr>';
+
+    const evRows = (trip.events || []).map((ev, i) =>
+      `<tr><td>#${i + 1}</td><td>${esc(fmtDate(ev.t))}</td><td>${esc(ev.type || 'NOTATKA')}</td><td>${esc(ev.text || '')}</td><td>${Number(ev.lat).toFixed(4)}°N ${Number(ev.lon).toFixed(4)}°E</td></tr>`
+    ).join('') || '<tr><td colspan="5">Brak zdarzeń / notatek</td></tr>';
+
+    const trackSvg = buildTrackSvg(trip);
+    const wxRows = buildWeatherTimelineRows(trip);
 
     w.document.write(`<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>${esc(trip.name || 'Logbook')}</title>
-      <style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;color:#0f172a}h1{margin:0 0 6px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #cbd5e1;padding:6px 8px;font-size:12px;text-align:left}th{background:#f1f5f9}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;font-size:13px}</style>
+      <style>
+        body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;color:#0f172a;max-width:820px;margin:0 auto}
+        h1{margin:0 0 4px;font-size:22px}
+        h3{margin:18px 0 8px;font-size:14px;border-bottom:1px solid #e2e8f0;padding-bottom:4px}
+        table{width:100%;border-collapse:collapse;margin-top:6px}
+        th,td{border:1px solid #cbd5e1;padding:6px 8px;font-size:11.5px;text-align:left;vertical-align:top}
+        th{background:#f1f5f9}
+        .meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:12px 0 14px;font-size:12.5px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px}
+        @media print{body{padding:0}}
+      </style>
       </head><body>
       <h1>${esc(trip.name || 'Dziennik Jachtowy (Logbook)')}</h1>
-      <div>${esc(fmtDate(trip.startIso))} → ${esc(fmtDate(trip.endIso))}</div>
+      <div style="font-size:12px;color:#475569;">${esc(fmtDate(trip.startIso))} → ${trip.isLive ? 'W TRAKCIE' : esc(fmtDate(trip.endIso))}</div>
       <div class="meta">
         <div><b>Dystans:</b> ${(trip.distanceNm ?? 0).toFixed(2)} Mm</div>
         <div><b>Czas w drodze / kotwica:</b> ${fmtDur(trip.underwayMs)} / ${fmtDur(trip.holdMs)}</div>
         <div><b>SOG śr. / max:</b> ${(trip.avgSog ?? 0).toFixed(1)} kt / ${(trip.maxSog ?? 0).toFixed(1)} kt</div>
         <div><b>Liczba punktów GPS:</b> ${(trip.points || []).length}</div>
-        <div><b>Pogoda start:</b> ${esc(wxS)}</div>
-        <div><b>Pogoda koniec:</b> ${esc(wxE)}</div>
+        <div><b>Pogoda start:</b> ${esc(fmtWx(trip.weatherStart))}</div>
+        <div><b>Pogoda koniec:</b> ${esc(fmtWx(trip.weatherEnd))}</div>
       </div>
+      ${trackSvg}
+      <h3>Warunki pogodowe w czasie rejsu</h3>
+      <table><thead><tr><th>Etap</th><th>Czas</th><th>Warunki</th></tr></thead><tbody>${wxRows}</tbody></table>
       <h3>Zdarzenia i notatki</h3>
-      <table><thead><tr><th>Czas</th><th>Typ</th><th>Opis</th><th>Pozycja</th></tr></thead><tbody>${evRows}</tbody></table>
+      <table><thead><tr><th>Nr</th><th>Czas</th><th>Typ</th><th>Opis</th><th>Pozycja</th></tr></thead><tbody>${evRows}</tbody></table>
       <script>window.onload=()=>window.print();<\/script></body></html>`);
     w.document.close();
+  }
+
+  function addNoteToTrip(tripId, text, trips) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    if (tripId === '__LIVE__' && window.__recActive) {
+      if (typeof window.addLogNote === 'function') window.addLogNote(clean);
+      return;
+    }
+    const idx = trips.findIndex(t => t.id === tripId);
+    if (idx === -1) return;
+    const t = trips[idx];
+    const lastPt = (t.points && t.points[t.points.length - 1]) || {};
+    t.events = Array.isArray(t.events) ? t.events : [];
+    t.events.push({
+      type: 'NOTATKA',
+      text: clean,
+      lon: lastPt.lon ?? 18.55,
+      lat: lastPt.lat ?? 54.55,
+      t: new Date().toISOString()
+    });
+    saveTrips(trips);
   }
 
   mod.onClose = () => {
@@ -2021,75 +2169,58 @@ const hp = hypothermiaInfo(tw);
 
   mod.render = (box) => {
     const draw = () => {
-      const trips = loadTrips();
-      const isRec = Boolean(window.__recActive);
-      const livePts = (window.__recTrack || []).length;
+      const saved = loadTrips();
+      const liveSnapshot = (window.__recActive && typeof window.getLiveLogbookSnapshot === 'function')
+        ? window.getLiveLogbookSnapshot()
+        : null;
+      const trips = liveSnapshot ? [liveSnapshot, ...saved] : saved;
+      const byId = id => trips.find(t => t.id === id);
 
       box.innerHTML = `
-        <div class="sk-card">
-          <div class="sk-card-hdr">
-            <span>${isRec ? '🔴 Nagrywanie aktywne' : 'Rejestrator REC'}</span>
-            <span style="font-size:10px;color:#64748b;">${isRec ? livePts + ' pkt GPS' : 'Gotowy'}</span>
-          </div>
-          <div style="display:flex;gap:6px;margin-bottom:6px;">
-            <button id="lb-toggle-rec" class="sk-btn-pri" style="flex:1;background:${isRec ? '#dc2626' : '#0066ff'} !important;border-color:${isRec ? '#dc2626' : '#0066ff'} !important;">
-              ${isRec ? '⏹ Zatrzymaj i zapisz rejs' : '● Start REC + Zegary'}
-            </button>
-          </div>
-          ${isRec ? `
-          <div style="display:flex;gap:4px;">
-            <input id="lb-note-inp" class="sk-inp" placeholder="Dodaj notatkę / incydent..." style="flex:1;">
-            <button id="lb-note-btn" class="sk-btn-sec">Zapisz</button>
-          </div>` : ''}
-        </div>
-
         <div class="sk-card" style="margin-bottom:0;">
           <div class="sk-card-hdr">
             <span>Zapisane rejsy (${trips.length})</span>
-            ${trips.length ? '<button id="lb-clear-map" class="sk-btn-sec" style="padding:2px 6px;font-size:10px;">Ukryj ślad</button>' : ''}
+            ${saved.length ? '<button id="lb-clear-map" class="sk-btn-sec" style="padding:2px 6px;font-size:10px;">Ukryj ślad</button>' : ''}
           </div>
           <div id="lb-list" style="display:flex;flex-direction:column;gap:6px;">
-            ${trips.length === 0 ? '<div style="font-size:11px;color:#64748b;">Brak zapisanych rejsów. Kliknij REC na dolnym pasku, aby rozpocząć rejestrację śladu.</div>' :
-              trips.map((t, idx) => `
-                <div style="border:1px solid #e2e8f0;border-radius:10px;padding:7px 8px;background:#fff;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;">
-                    <span>${esc(t.name || 'Rejs')}</span>
-                    <span style="color:#0066ff;">${Number(t.distanceNm || 0).toFixed(2)} Mm</span>
+            ${trips.length === 0 ? '<div style="font-size:11px;color:#64748b;">Brak rejsów. Uruchom nagrywanie ikoną REC na dolnym pasku.</div>' :
+              trips.map(t => {
+                const evs = t.events || [];
+                const isOpenNote = activeNoteTripId === t.id;
+                return `
+                  <div style="border:1px solid ${t.isLive ? '#fca5a5' : '#e2e8f0'};border-radius:10px;padding:7px 8px;background:${t.isLive ? '#fef2f2' : '#fff'};">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;">
+                      <span>${t.isLive ? '🔴 ' : ''}${esc(t.name || 'Rejs')}${t.isLive ? ' · W TRAKCIE' : ''}</span>
+                      <span style="color:${t.isLive ? '#dc2626' : '#0066ff'};">${Number(t.distanceNm || 0).toFixed(2)} Mm</span>
+                    </div>
+                    <div style="font-size:10px;color:#64748b;margin:2px 0;">
+                      ${esc(fmtDate(t.startIso))} · W drodze: ${fmtDur(t.underwayMs)} · Max: ${Number(t.maxSog || 0).toFixed(1)} kt · Notatki: ${evs.length}
+                    </div>
+                    ${evs.length ? `
+                      <div style="margin-top:4px;padding-top:4px;border-top:1px dashed #e2e8f0;display:flex;flex-direction:column;gap:2px;">
+                        ${evs.map(ev => `<div style="font-size:10px;color:#334155;">• <b>${esc(fmtDate(ev.t).slice(-5))}</b> ${esc(ev.text || ev.type || '')}</div>`).join('')}
+                      </div>` : ''}
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">
+                      <button class="sk-btn-sec lb-note-toggle" data-id="${esc(t.id)}" style="padding:3px 7px;font-size:10px;">✏️ Notatka</button>
+                      ${!t.isLive ? `
+                        <button class="sk-btn-sec lb-show" data-id="${esc(t.id)}" style="padding:3px 7px;font-size:10px;">🗺️ Ślad</button>
+                        <button class="sk-btn-sec lb-pdf" data-id="${esc(t.id)}" style="padding:3px 7px;font-size:10px;">PDF</button>
+                        <button class="sk-btn-sec lb-gpx" data-id="${esc(t.id)}" style="padding:3px 7px;font-size:10px;">GPX</button>
+                        <button class="sk-btn-sec lb-csv" data-id="${esc(t.id)}" style="padding:3px 7px;font-size:10px;">CSV</button>
+                        <button class="sk-btn-sec lb-del" data-id="${esc(t.id)}" style="padding:3px 7px;font-size:10px;color:#dc2626 !important;">✕</button>
+                      ` : ''}
+                    </div>
+                    ${isOpenNote ? `
+                      <div style="display:flex;gap:4px;margin-top:6px;">
+                        <input class="sk-inp lb-note-inp" data-id="${esc(t.id)}" placeholder="Wpisz notatkę / zdarzenie..." style="flex:1;height:30px;font-size:12px;">
+                        <button class="sk-btn-pri lb-note-save" data-id="${esc(t.id)}" style="padding:4px 9px;font-size:11px;">Zapisz</button>
+                      </div>` : ''}
                   </div>
-                  <div style="font-size:10px;color:#64748b;margin:2px 0;">
-                    ${esc(fmtDate(t.startIso))} · W drodze: ${fmtDur(t.underwayMs)} · Max: ${Number(t.maxSog || 0).toFixed(1)} kt
-                  </div>
-                  <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;">
-                    <button class="sk-btn-sec lb-show" data-i="${idx}" style="padding:3px 7px;font-size:10px;">🗺️ Ślad na mapie</button>
-                    <button class="sk-btn-sec lb-pdf" data-i="${idx}" style="padding:3px 7px;font-size:10px;">PDF</button>
-                    <button class="sk-btn-sec lb-gpx" data-i="${idx}" style="padding:3px 7px;font-size:10px;">GPX</button>
-                    <button class="sk-btn-sec lb-csv" data-i="${idx}" style="padding:3px 7px;font-size:10px;">CSV</button>
-                    <button class="sk-btn-sec lb-del" data-i="${idx}" style="padding:3px 7px;font-size:10px;color:#dc2626 !important;">✕</button>
-                  </div>
-                </div>
-              `).join('')}
+                `;
+              }).join('')}
           </div>
         </div>
       `;
-
-      box.querySelector('#lb-toggle-rec').onclick = () => {
-        if (typeof window.toggleRecAndInstruments === 'function') {
-          window.toggleRecAndInstruments();
-        }
-        draw();
-      };
-
-      const noteBtn = box.querySelector('#lb-note-btn');
-      if (noteBtn) {
-        noteBtn.onclick = () => {
-          const inp = box.querySelector('#lb-note-inp');
-          const txt = (inp.value || '').trim();
-          if (!txt) return;
-          if (typeof window.addLogNote === 'function') window.addLogNote(txt);
-          inp.value = '';
-          draw();
-        };
-      }
 
       const clrBtn = box.querySelector('#lb-clear-map');
       if (clrBtn) {
@@ -2098,20 +2229,48 @@ const hp = hypothermiaInfo(tw);
         };
       }
 
+      box.querySelectorAll('.lb-note-toggle').forEach(b => {
+        b.onclick = () => {
+          const id = b.dataset.id;
+          activeNoteTripId = (activeNoteTripId === id) ? null : id;
+          draw();
+          const inp = box.querySelector(`.lb-note-inp[data-id="${CSS.escape(id)}"]`);
+          if (inp) inp.focus();
+        };
+      });
+
+      box.querySelectorAll('.lb-note-save').forEach(b => {
+        b.onclick = () => {
+          const id = b.dataset.id;
+          const inp = box.querySelector(`.lb-note-inp[data-id="${CSS.escape(id)}"]`);
+          if (!inp) return;
+          addNoteToTrip(id, inp.value, saved);
+          activeNoteTripId = null;
+          draw();
+        };
+      });
+
       box.querySelectorAll('.lb-show').forEach(b => {
         b.onclick = () => {
-          const t = trips[Number(b.dataset.i)];
+          const t = byId(b.dataset.id);
           if (t && typeof window.drawLogbookTrack === 'function') window.drawLogbookTrack(t);
         };
       });
-      box.querySelectorAll('.lb-pdf').forEach(b => { b.onclick = () => exportPDF(trips[Number(b.dataset.i)]); });
-      box.querySelectorAll('.lb-gpx').forEach(b => { b.onclick = () => exportGPX(trips[Number(b.dataset.i)]); });
-      box.querySelectorAll('.lb-csv').forEach(b => { b.onclick = () => exportCSV(trips[Number(b.dataset.i)]); });
+      box.querySelectorAll('.lb-pdf').forEach(b => {
+        b.onclick = () => { const t = byId(b.dataset.id); if (t) exportPDF(t); };
+      });
+      box.querySelectorAll('.lb-gpx').forEach(b => {
+        b.onclick = () => { const t = byId(b.dataset.id); if (t) exportGPX(t); };
+      });
+      box.querySelectorAll('.lb-csv').forEach(b => {
+        b.onclick = () => { const t = byId(b.dataset.id); if (t) exportCSV(t); };
+      });
       box.querySelectorAll('.lb-del').forEach(b => {
         b.onclick = () => {
-          const idx = Number(b.dataset.i);
-          trips.splice(idx, 1);
-          saveTrips(trips);
+          const id = b.dataset.id;
+          const next = saved.filter(t => t.id !== id);
+          saveTrips(next);
+          if (activeNoteTripId === id) activeNoteTripId = null;
           draw();
         };
       });
@@ -2123,7 +2282,6 @@ const hp = hypothermiaInfo(tw);
     draw();
   };
 })();
-// === MODUŁ 8: MOB (CZŁOWIEK ZA BURTĄ) + MAYDAY / PAN-PAN + ŚCIĄGA UKF ===
 // === MODUŁ 8: MOB (CZŁOWIEK ZA BURTĄ) + MAYDAY / PAN-PAN (PL/EN) + ŚCIĄGA UKF ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'mob-mayday');
