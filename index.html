@@ -1434,7 +1434,8 @@ function getRouteGuidance(coords) {
         });
       };
 
-      window.toggleRecAndInstruments = async function() {
+window.toggleRecAndInstruments = async function(opts) {
+        const navMode = !!(opts && opts.navMode);
         document.getElementById("rec-pop")?.classList.remove("open");
 
         if (!window.__recActive) {
@@ -1456,8 +1457,8 @@ function getRouteGuidance(coords) {
 
           syncRecButtonUI();
           recordTrackPoint(userCoords[0], userCoords[1], parseFloat(liveSog) || 0, liveHdg);
-          recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
-          window.openInstruments();
+recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
+          window.openInstruments({ navMode });
           window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
           return;
         }
@@ -1526,7 +1527,14 @@ window.__navActive = false;
           });
         }
       };
-
+window.clearActiveRouteOnMap = function() {
+        window.__orcaActiveRoute = null;
+        window.__navActive = false;
+        if (!map) return;
+        if (map.getLayer("orca-active-route-line")) map.removeLayer("orca-active-route-line");
+        if (map.getSource("orca-active-route-src")) map.removeSource("orca-active-route-src");
+        syncNavStateUI();
+      };
       window.startNavigationWithRec = async function(route) {
         if (route && Array.isArray(route.wps) && route.wps.length >= 2) {
           window.__orcaActiveRoute = {
@@ -1537,8 +1545,8 @@ window.__navActive = false;
         }
         window.__navActive = true;
 
-        if (!window.__recActive) {
-          await window.toggleRecAndInstruments();
+if (!window.__recActive) {
+          await window.toggleRecAndInstruments({ navMode: true });
         } else {
           window.openInstruments({ navMode: true });
         }
