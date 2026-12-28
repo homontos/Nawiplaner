@@ -24,8 +24,6 @@
     { id: 'anchor-watch', svg: ICONS.kotwica, title: 'Alarm Kotwiczny (Anchor Watch)' },
     { id: 'logbook', svg: ICONS.logbook, title: 'Rejestrator REC i Logbook' },
     { id: 'mob-mayday', svg: ICONS.mayday, title: 'MOB + MAYDAY / PAN-PAN + UKF' }
-
-
   ];
 
   const st = document.createElement('style');
@@ -34,7 +32,7 @@
     #sk-sub.open { display:flex; }
     .sk-b { width:32px; height:32px; border:1px solid transparent; border-radius:6px; background:#1b202b; color:#ffffff; cursor:pointer; display:flex; align-items:center; justify-content:center; }
     .sk-b.active { background:#e03131; border-color:#f03e3e; color:#ffffff; }
-        .sk-b { position:relative; width:auto; min-width:32px; padding:0 7px; gap:7px; justify-content:flex-start; }
+    .sk-b { position:relative; width:auto; min-width:32px; padding:0 7px; gap:7px; justify-content:flex-start; }
     .sk-lbl-pop { font-size:11px; font-weight:600; color:#ffffff; white-space:nowrap; max-width:190px; overflow:hidden; opacity:1; transition:max-width 0.35s ease, opacity 0.25s ease, margin 0.35s ease; }
     #sk-sub.compact .sk-lbl-pop { max-width:0; opacity:0; margin:0; }
     #sk-sub.compact .sk-b { padding:0; justify-content:center; width:32px; }
@@ -54,7 +52,7 @@
     .sk-btn-sec { background:#232936; border:1px solid #384354; color:#ffffff; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:600; cursor:pointer; }
     .sk-tab { background:#1b202b; border:1px solid #364152; color:#ffffff; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer; }
     .sk-tab.active { background:#e03131; border-color:#f03e3e; font-weight:700; }
-      .sk-toggles { display:flex; flex-direction:column; gap:3px; border-bottom:1px solid #2b3340; padding-bottom:4px; margin-bottom:2px; }
+    .sk-toggles { display:flex; flex-direction:column; gap:3px; border-bottom:1px solid #2b3340; padding-bottom:4px; margin-bottom:2px; }
     .sk-tgl { justify-content:flex-start !important; width:auto !important; min-width:32px; padding:0 7px !important; gap:6px; font-size:11px; font-weight:600; }
     .sk-tgl.on { background:#1c7ed6 !important; border-color:#339af0 !important; color:#ffffff !important; }
     .sk-tgl.night-on { background:#c92a2a !important; border-color:#ff6b6b !important; color:#ffffff !important; }
@@ -104,7 +102,7 @@
     const btnBhmw = tglBox.querySelector('#sk-t-bhmw');
     const btnNight = tglBox.querySelector('#sk-t-night');
 
-        btnOsm.onclick = () => {
+    btnOsm.onclick = () => {
       const on = btnOsm.classList.toggle('on');
       if (typeof map === 'undefined') return;
 
@@ -163,6 +161,24 @@
       document.body.classList.toggle('sk-drawer-min', isMin);
     };
 
+    const syncAnchorRunningUI = () => {
+      const running = Boolean(window.__anchorWatchActive);
+      document.querySelectorAll('[data-mod-id="anchor-watch"], [data-module="anchor-watch"], [data-anchor-btn]').forEach(el => {
+        el.classList.toggle('anchor-running', running);
+        if (running) {
+          el.style.setProperty('background', '#dc2626', 'important');
+          el.style.setProperty('border-color', '#f87171', 'important');
+          el.style.setProperty('color', '#ffffff', 'important');
+          el.style.setProperty('box-shadow', '0 0 0 1px #fca5a5, 0 0 10px rgba(220, 38, 38, 0.75)', 'important');
+        } else {
+          el.style.removeProperty('background');
+          el.style.removeProperty('border-color');
+          el.style.removeProperty('color');
+          el.style.removeProperty('box-shadow');
+        }
+      });
+    };
+
     const close = () => {
       if (active && active.onClose && typeof map !== 'undefined') active.onClose(map);
       document.querySelectorAll('[id*="sar"]').forEach(el => {
@@ -172,9 +188,10 @@
       win.classList.remove('open');
       syncDrawerMinBody();
       sub.querySelectorAll('.sk-b').forEach(x => x.classList.remove('active'));
-    setAnchorNavActive(Boolean(window.__anchorWatchActive));
+      syncAnchorRunningUI();
     };
-        let labelsTimer = null;
+
+    let labelsTimer = null;
     let userGpsMarker = null;
 
     window.SKIPPER_MODULES.forEach(m => {
@@ -190,7 +207,8 @@
         close();
         active = m;
         b.classList.add('active');
-document.getElementById('sk-wt').textContent = m.title;
+        syncAnchorRunningUI();
+        document.getElementById('sk-wt').textContent = m.title;
         document.getElementById('sk-wmin').onclick = () => {
           const min = win.classList.toggle('minimized');
           syncDrawerMinBody();
@@ -218,7 +236,9 @@ document.getElementById('sk-wt').textContent = m.title;
         return;
       }
 
-      // 1. Pokaż nazwy modułów przy ikonkach na 4 sekundy
+      syncAnchorRunningUI();
+
+      // 1. Pokaż nazwy modułów przy ikonkach na 8 sekund
       sub.classList.remove('compact');
       if (labelsTimer) clearTimeout(labelsTimer);
       labelsTimer = setTimeout(() => {
@@ -240,7 +260,6 @@ document.getElementById('sk-wt').textContent = m.title;
             }
           },
           () => {
-            // Jeśli GPS wyłączony lub brak zgody – pokaż krótkie ostrzeżenie u góry
             const toast = document.createElement('div');
             toast.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:1050;background:#14171f;border:1px solid #e03131;color:#fff;padding:8px 14px;border-radius:8px;font:12px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.8);';
             toast.textContent = '⚠️ Włącz GPS w telefonie, aby wyśrodkować mapę na Twojej pozycji.';
