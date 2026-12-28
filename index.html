@@ -85,7 +85,7 @@
     .tab-item.primary { background: var(--blue); color: #ffffff; }
     .tab-item.sos { color: var(--red); }
     .tab-item.active:not(.primary):not(.sos) { background: #eff6ff; color: var(--blue); }
-
+    .tab-item.rec-running { background: #fee2e2 !important; color: #dc2626 !important; }
     #rec-pop {
       position: fixed; right: 10px; bottom: calc(60px + var(--sb)); width: 180px;
       background: var(--bg); border: 1px solid var(--brd); border-radius: 14px;
@@ -485,7 +485,22 @@ body.sk-drawer-min .speed-box,
       let liveSog = "0.0", liveCog = "---", liveWind = "--", liveWave = "--";
       let daneStatkow = { type: "FeatureCollection", features: [] };
       let wxSelectedCoords = null;
-
+window.__recActive = false;
+      window.__recTrack = [];
+      window.__recEvents = [];
+      let recStartTime = null;
+      let recLastPush = 0;
+      let recLastPoint = null;
+      let recLastTickMs = null;
+      let recUnderwayMs = 0;
+      let recHoldMs = 0;
+      let recMaxSog = 0;
+      let recSogSum = 0;
+      let recSogCount = 0;
+      let recDistanceNm = 0;
+      let recWeatherStart = null;
+      let logEventMarkers = [];
+      let logPointPopup = null;
       map = new maplibregl.Map({
         container: "map",
         style: STYLE_LIBERTY,
@@ -812,12 +827,8 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
         document.getElementById("rec-pop").classList.toggle("open");
       };
 
-      window.triggerRecFromBar = function() {
-        document.getElementById("rec-pop").classList.remove("open");
-        const recFab = document.getElementById("sk-rec-fab");
-        if (recFab) recFab.click();
-        const isRec = document.getElementById("tab-rec").classList.toggle("active");
-        document.getElementById("tab-rec-lbl").textContent = isRec ? "REC ●" : "REC";
+window.triggerRecFromBar = function() {
+        window.toggleRecAndInstruments();
       };
 
       window.openInstrumentsFromRec = function() {
@@ -1202,6 +1213,7 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
           const iSog = document.getElementById("inst-sog");
           if (iSog) iSog.textContent = liveSog;
           applyCourseToHud();
+          recordTrackPoint(longitude, latitude, speed != null ? speed * 1.94384 : 0, heading);
         }, null, { enableHighAccuracy: true });
       }
       async function updateLiveWx() {
@@ -1219,6 +1231,217 @@ document.getElementById("dr-min-btn").textContent = "Mapa";
           if (m.current && m.current.wave_height != null) liveWave = m.current.wave_height.toFixed(1);
         } catch (e) {}
       }
+      // >>> START: REC + LOGBOOK FUNCTIONS >>>
+      const LOGBOOK_KEY = "nawiplex_logbook_v1";
+
+      function toRad(d) { return (d * Math.PI) / 180; }
+      function haversineNm(a, b) {
+        const R = 3440.065;
+        const dLat = toRad(b[1] - a[1]);
+        const dLon = toRad(b[0] - a[0]);
+        const x = Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+      }
+
+      async function fetchWeatherAt(lng, lat) {
+        const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
+        const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
+        try {
+          const [wRes, mRes] = await Promise.all([
+            fetch(`${apiW}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wind_speed_10m,temperature_2m&wind_speed_unit=kn`),
+            fetch(`${apiM}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wave_height`)
+          ]);
+          const w = await wRes.json();
+          const m = await mRes.json();
+          return {
+            wind: w?.current?.wind_speed_10m != null ? Math.round(w.current.wind_speed_10m) : null,
+            temp: w?.current?.temperature_2m != null ? Math.round(w.current.temperature_2m) : null,
+            wave: m?.current?.wave_height != null ? Number(m.current.wave_height.toFixed(1)) : null
+          };
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function syncRecButtonUI() {
+        const btn = document.getElementById("tab-rec");
+        const lbl = document.getElementById("tab-rec-lbl");
+        if (btn) {
+          btn.classList.toggle("rec-running", Boolean(window.__recActive));
+          btn.classList.toggle("active", Boolean(window.__recActive));
+        }
+        if (lbl) lbl.textContent = window.__recActive ? "REC ●" : "REC";
+      }
+
+      function recordTrackPoint(lng, lat, sogKt, cogDeg) {
+        if (!window.__recActive) return;
+        const now = Date.now();
+        const pt = [Number(lng), Number(lat)];
+
+        if (recLastTickMs != null) {
+          const dt = Math.max(0, now - recLastTickMs);
+          const onHold = Boolean(window.__anchorWatchActive || window.__mobActive);
+          if (onHold) recHoldMs += dt;
+          else recUnderwayMs += dt;
+        }
+        recLastTickMs = now;
+
+        if (recLastPoint) {
+          const d = haversineNm(recLastPoint, pt);
+          if (d >= 0.001 && d < 5) recDistanceNm += d;
+        }
+        recLastPoint = pt;
+
+        const sogNum = Number(sogKt);
+        if (!Number.isNaN(sogNum) && sogNum >= 0) {
+          if (sogNum > recMaxSog) recMaxSog = sogNum;
+          recSogSum += sogNum;
+          recSogCount += 1;
+        }
+
+        if (now - recLastPush >= 2000 || window.__recTrack.length === 0) {
+          recLastPush = now;
+          window.__recTrack.push({
+            lon: pt[0],
+            lat: pt[1],
+            t: new Date(now).toISOString(),
+            sog: Number.isNaN(sogNum) ? 0 : Number(sogNum.toFixed(1)),
+            cog: cogDeg ?? null
+          });
+        }
+      }
+
+      window.addLogNote = function(text) {
+        const clean = String(text || "").trim();
+        if (!clean) return;
+        window.__recEvents.push({
+          type: "NOTATKA",
+          text: clean,
+          lon: userCoords[0],
+          lat: userCoords[1],
+          t: new Date().toISOString()
+        });
+        window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
+      };
+
+      window.clearLogbookMapTrack = function() {
+        logEventMarkers.forEach(m => m.remove());
+        logEventMarkers = [];
+        if (logPointPopup) { logPointPopup.remove(); logPointPopup = null; }
+        if (!map) return;
+        if (map.getLayer("logbook-track-line")) map.removeLayer("logbook-track-line");
+        if (map.getSource("logbook-track-src")) map.removeSource("logbook-track-src");
+      };
+
+      window.drawLogbookTrack = function(trip) {
+        if (!map || !trip || !Array.isArray(trip.points) || trip.points.length < 2) return;
+        window.clearLogbookMapTrack();
+
+        const coords = trip.points.map(p => [Number(p.lon), Number(p.lat)]);
+        const geo = { type: "Feature", geometry: { type: "LineString", coordinates: coords } };
+
+        if (map.getSource("logbook-track-src")) {
+          map.getSource("logbook-track-src").setData(geo);
+        } else {
+          map.addSource("logbook-track-src", { type: "geojson", data: geo });
+          map.addLayer({
+            id: "logbook-track-line",
+            type: "line",
+            source: "logbook-track-src",
+            paint: { "line-color": "#0066ff", "line-width": 3.5 }
+          });
+        }
+
+        const bounds = new maplibregl.LngLatBounds();
+        coords.forEach(c => bounds.extend(c));
+        map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+
+        if (!map.__logTrackClickBound) {
+          map.__logTrackClickBound = true;
+          map.on("click", "logbook-track-line", (e) => {
+            const lngLat = e.lngLat;
+            const timeTxt = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+            if (logPointPopup) logPointPopup.remove();
+            logPointPopup = new maplibregl.Popup({ maxWidth: "220px" })
+              .setLngLat(lngLat)
+              .setHTML(`<div style="font-size:12px;color:#0f172a;"><b>Punkt śladu</b><br>${lngLat.lat.toFixed(5)}°N, ${lngLat.lng.toFixed(5)}°E<br><span style="color:#64748b;">Kliknięto ${timeTxt}</span></div>`)
+              .addTo(map);
+          });
+        }
+
+        (trip.events || []).forEach(ev => {
+          const el = document.createElement("div");
+          el.style.cssText = "background:#dc2626;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 6px;font-size:10px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);";
+          el.textContent = ev.type === "MOB" ? "MOB" : "!";
+          const m = new maplibregl.Marker({ element: el })
+            .setLngLat([Number(ev.lon), Number(ev.lat)])
+            .setPopup(new maplibregl.Popup().setHTML(`<div style="font-size:12px;color:#0f172a;"><b>${ev.type || "NOTATKA"}</b><br>${ev.text || ""}</div>`))
+            .addTo(map);
+          logEventMarkers.push(m);
+        });
+      };
+
+      window.toggleRecAndInstruments = async function() {
+        document.getElementById("rec-pop")?.classList.remove("open");
+
+        if (!window.__recActive) {
+          window.__recActive = true;
+          window.__recTrack = [];
+          window.__recEvents = [];
+          recStartTime = Date.now();
+          recLastPush = 0;
+          recLastPoint = null;
+          recLastTickMs = recStartTime;
+          recUnderwayMs = 0;
+          recHoldMs = 0;
+          recMaxSog = 0;
+          recSogSum = 0;
+          recSogCount = 0;
+          recDistanceNm = 0;
+          recWeatherStart = null;
+
+          syncRecButtonUI();
+          recordTrackPoint(userCoords[0], userCoords[1], parseFloat(liveSog) || 0, liveHdg);
+          recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
+          window.openInstruments();
+          window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
+          return;
+        }
+
+        // Zatrzymanie i zapis rejsu
+        recordTrackPoint(userCoords[0], userCoords[1], parseFloat(liveSog) || 0, liveHdg);
+        const endTime = Date.now();
+        const weatherEnd = await fetchWeatherAt(userCoords[0], userCoords[1]);
+
+        const trip = {
+          id: "trip_" + endTime,
+          name: "Rejs " + new Date(recStartTime).toLocaleDateString("pl-PL"),
+          startIso: new Date(recStartTime).toISOString(),
+          endIso: new Date(endTime).toISOString(),
+          distanceNm: Number(recDistanceNm.toFixed(2)),
+          underwayMs: recUnderwayMs,
+          holdMs: recHoldMs,
+          maxSog: Number(recMaxSog.toFixed(1)),
+          avgSog: recSogCount ? Number((recSogSum / recSogCount).toFixed(1)) : 0,
+          points: window.__recTrack.slice(),
+          events: window.__recEvents.slice(),
+          weatherStart: recWeatherStart,
+          weatherEnd: weatherEnd
+        };
+
+        try {
+          const cur = JSON.parse(localStorage.getItem(LOGBOOK_KEY) || "[]");
+          cur.unshift(trip);
+          localStorage.setItem(LOGBOOK_KEY, JSON.stringify(cur.slice(0, 50)));
+        } catch (_) {}
+
+        window.__recActive = false;
+        recLastTickMs = null;
+        syncRecButtonUI();
+        window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
+      };
+      // <<< END: REC + LOGBOOK FUNCTIONS <<<
 
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("sw.js").catch(() => {});
