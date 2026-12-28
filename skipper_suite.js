@@ -1530,7 +1530,7 @@ const hp = hypothermiaInfo(tw);
         .orca-aw-mapbtn{height:28px;padding:0 10px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer}
         .orca-aw-mapbtn.on{background:#dbeafe;border-color:#3b82f6;color:#0066ff}
         .orca-aw-x{width:28px;height:28px;border-radius:999px;border:1px solid #fecaca;background:#fee2e2;color:#dc2626;font-size:13px;font-weight:800;cursor:pointer}
-        .orca-aw-row1{display:grid;grid-template-columns:1fr 1.35fr auto;gap:6px}
+        .orca-aw-row1{display:grid;grid-template-columns:0.85fr 1.15fr 0.9fr;gap:6px}
         .orca-aw-btn{height:34px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;font-size:11px;font-weight:800;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
         .orca-aw-start{background:#16a34a;border-color:#15803d;color:#ffffff}
         .orca-aw-start.alert{background:#dc2626;border-color:#b91c1c;color:#ffffff}
