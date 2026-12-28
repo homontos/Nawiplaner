@@ -522,21 +522,28 @@ mod.onClose = (mapa) => {
     };
 
 box.querySelector('#rp-nav').onclick = () => {
-      if (wps.length < 2) {
-        alertsEl.innerHTML = `<div class="sk-card" style="color:#ff922b;padding:5px 8px;">⚠️ Wyznacz min. 2 punkty trasy na mapie.</div>`;
-        return;
-      }
-      const sunsetIso = forecast?.w?.daily?.sunset?.[0] || null;
-      const routeData = {
-        wps: wps.map(p => [p[0], p[1]]),
-        legs: stats.legs,
-        totalDist: stats.totalDist,
-        spd: stats.spd,
-        forecast,
-        sunsetIso,
-        activeLegIdx: 0,
-        name: `Trasa ${new Date().toISOString().slice(0, 10)}`
-      };
+   if (wps.length < 2) {
+     alertsEl.innerHTML = `<div class="sk-card" style="color:#ff922b;padding:5px 8px;">⚠️ Wyznacz min. 2 punkty trasy na mapie.</div>`;
+     return;
+   }
+   const stats = getRouteStats();
+   const prev = window.__orcaActiveRoute || {};
+   const sunsetIso = forecast?.w?.daily?.sunset?.[0] || prev.sunsetIso || null;
+   const routeData = {
+     ...prev,
+     wps: wps.map(p => [p[0], p[1]]),
+     legs: stats.legs,
+     totalDist: stats.totalDist,
+     spd: stats.spd,
+     spdInput: box.querySelector('#rp-spd').value,
+     timeInput: box.querySelector('#rp-time').value,
+     fuelLitInput: box.querySelector('#rp-fuel-lit').value,
+     fuelBurnInput: box.querySelector('#rp-fuel-burn').value,
+     forecast: forecast || prev.forecast || null,
+     sunsetIso,
+     activeLegIdx: 0,
+     name: `Trasa ${new Date().toISOString().slice(0, 10)}`
+   };
       window.__orcaActiveRoute = routeData;
 
       if (typeof window.startNavigationWithRec === 'function') {
@@ -677,13 +684,23 @@ function renderSunsetAlert() {
         }
       }
 
-      renderSunsetAlert();
-      if (window.__orcaActiveRoute) {
-        window.__orcaActiveRoute.forecast = forecast;
-        window.__orcaActiveRoute.sunsetIso = forecast?.w?.daily?.sunset?.[0] || null;
-      }
+renderSunsetAlert();
+   const stats = getRouteStats();
+   window.__orcaActiveRoute = {
+     ...(window.__orcaActiveRoute || {}),
+     wps: wps.map(p => [p[0], p[1]]),
+     legs: stats.legs,
+     totalDist: stats.totalDist,
+     spd: stats.spd,
+     spdInput: box.querySelector('#rp-spd').value,
+     timeInput: box.querySelector('#rp-time').value,
+     fuelLitInput: box.querySelector('#rp-fuel-lit').value,
+     fuelBurnInput: box.querySelector('#rp-fuel-burn').value,
+     forecast,
+     sunsetIso: forecast?.w?.daily?.sunset?.[0] || null
+   };
 
-      simBox.style.display = 'block'; slider.value = 0; updateSim(0);
+   simBox.style.display = 'block'; slider.value = 0; updateSim(0);
     };
 
     slider.oninput = () => updateSim(parseInt(slider.value, 10));
@@ -805,10 +822,13 @@ const activeRoute = window.__orcaActiveRoute;
 
   let ptMarker = null, clickHandler = null;
 
-  mod.onClose = (mapa) => {
-    if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
-    if (ptMarker) { ptMarker.remove(); ptMarker = null; }
-  };
+mod.onClose = (mapa) => {
+ if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
+ if (simTimer) { clearInterval(simTimer); simTimer = null; }
+ [boatMarker, waveMarker].forEach(m => { if (m) m.remove(); });
+ boatMarker = waveMarker = null;
+ if (!window.__orcaActiveRoute && wps.length === 0) clearMap(mapa);
+};
 
   mod.render = (box, mapa) => {
     ensureWxStyles();
