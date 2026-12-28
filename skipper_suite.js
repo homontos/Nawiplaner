@@ -1406,6 +1406,7 @@ const hp = hypothermiaInfo(tw);
   if (!mod) return;
 
   const toRad = d => (d * Math.PI) / 180;
+  const toDeg = r => (r * 180) / Math.PI;
 
   function distMeters(p1, p2) {
     const R = 6371000;
@@ -1414,20 +1415,57 @@ const hp = hypothermiaInfo(tw);
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  function circleGeoJSON(center, radiusM) {
+  function bearingDeg(p1, p2) {
+    const dLon = toRad(p2[0] - p1[0]);
+    const y = Math.sin(dLon) * Math.cos(toRad(p2[1]));
+    const x = Math.cos(toRad(p1[1])) * Math.sin(toRad(p2[1])) -
+              Math.sin(toRad(p1[1])) * Math.cos(toRad(p2[1])) * Math.cos(dLon);
+    return (Math.round(toDeg(Math.atan2(y, x))) + 360) % 360;
+  }
+
+  function angleDiffDeg(a, b) {
+    return Math.abs(((a - b + 540) % 360) - 180);
+  }
+
+  function offsetLngLat(center, distM, brgDeg) {
+    const a = toRad(brgDeg);
+    const dLat = (distM * Math.cos(a)) / 111320;
+    const dLon = (distM * Math.sin(a)) / (111320 * Math.cos(toRad(center[1])));
+    return [center[0] + dLon, center[1] + dLat];
+  }
+
+  function zoneGeoJSON(center, radiusM, azimDeg, swingDeg) {
+    const swing = Math.max(30, Math.min(360, Number(swingDeg) || 360));
     const pts = [];
-    for (let i = 0; i <= 64; i++) {
-      const a = toRad((i / 64) * 360);
-      const dLat = (radiusM * Math.cos(a)) / 111320;
-      const dLon = (radiusM * Math.sin(a)) / (111320 * Math.cos(toRad(center[1])));
-      pts.push([center[0] + dLon, center[1] + dLat]);
+    if (swing >= 360) {
+      for (let i = 0; i <= 64; i++) {
+        pts.push(offsetLngLat(center, radiusM, (i / 64) * 360));
+      }
+      return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } };
     }
+    const start = (azimDeg - swing / 2 + 360) % 360;
+    const steps = 48;
+    pts.push(center);
+    for (let i = 0; i <= steps; i++) {
+      const brg = (start + (i / steps) * swing) % 360;
+      pts.push(offsetLngLat(center, radiusM, brg));
+    }
+    pts.push(center);
     return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } };
   }
 
-  let anchorMarker = null, boatMarker = null, clickHandler = null;
+  function fmtCoordDM(val, isLat) {
+    if (typeof val !== 'number' || Number.isNaN(val)) return isLat ? '--°--.--\'N' : '---°--.--\'E';
+    const hemi = isLat ? (val >= 0 ? 'N' : 'S') : (val >= 0 ? 'E' : 'W');
+    const abs = Math.abs(val);
+    const deg = Math.floor(abs);
+    const min = ((abs - deg) * 60).toFixed(3).padStart(6, '0');
+    return `${String(deg).padStart(isLat ? 2 : 3, '0')}°${min}'${hemi}`;
+  }
+
+  let anchorMarker = null, boatMarker = null, clickHandler = null, pickMode = false;
   let watchId = null, wakeLock = null, audioCtx = null, alarmTimer = null;
-  let isAlarm = false, alarmMuted = false;
+  let isAlarm = false, alarmMuted = false, maxDistSeen = 0;
 
   const flashStyle = document.createElement('style');
   flashStyle.textContent = `@keyframes skAncFlash{0%,100%{background-color:rgba(220,38,38,0.08);box-shadow:inset 0 0 0 0 rgba(220,38,38,0)}50%{background-color:rgba(220,38,38,0.68);box-shadow:inset 0 0 70px 25px rgba(239,68,68,0.95)}}.sk-anc-flash{position:fixed;inset:0;pointer-events:none;z-index:9999;animation:skAncFlash .75s infinite;display:none;}`;
@@ -1466,10 +1504,12 @@ const hp = hypothermiaInfo(tw);
   }
 
   function stopAll(mapa) {
+    pickMode = false;
     if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     stopAlarmEffects();
     alarmMuted = false;
+    maxDistSeen = 0;
     clearMap(mapa);
   }
 
@@ -1482,104 +1522,187 @@ const hp = hypothermiaInfo(tw);
     let ancPos = null;
 
     box.innerHTML = `
-      <div class="sk-card">
-        <div class="sk-card-hdr"><span>Pozycja rzucenia kotwicy</span><span id="aw-rad-lbl" style="color:#51cf66;">Promień: 45 m</span></div>
-        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:4px;align-items:end;">
-          <div><span class="sk-lbl">φ</span><input id="aw-lat" type="number" step="0.00001" placeholder="54.54120" class="sk-inp" style="padding:4px 5px;font-size:12px;"></div>
-          <div><span class="sk-lbl">λ</span><input id="aw-lon" type="number" step="0.00001" placeholder="18.55480" class="sk-inp" style="padding:4px 5px;font-size:12px;"></div>
-          <button id="aw-gps" class="sk-btn-sec" style="height:34px;padding:0 7px;font-size:12px;white-space:nowrap;">📡 GPS</button>
-          <button id="aw-pick" class="sk-btn-sec" style="height:34px;padding:0 7px;font-size:12px;white-space:nowrap;">📍 Wskaż</button>
-        </div>
-      </div>
+      <style>
+        .orca-aw-card{background:#ffffff;border:1px solid rgba(15,23,42,.12);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;color:#0f172a;font-variant-numeric:tabular-nums}
+        .orca-aw-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid rgba(15,23,42,.08)}
+        .orca-aw-title{font-size:15px;font-weight:800;color:#0f172a}
+        .orca-aw-hdr-btns{display:flex;align-items:center;gap:6px}
+        .orca-aw-mapbtn{height:28px;padding:0 10px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer}
+        .orca-aw-mapbtn.on{background:#dbeafe;border-color:#3b82f6;color:#0066ff}
+        .orca-aw-x{width:28px;height:28px;border-radius:999px;border:1px solid #fecaca;background:#fee2e2;color:#dc2626;font-size:13px;font-weight:800;cursor:pointer}
+        .orca-aw-row1{display:grid;grid-template-columns:1fr 1.35fr auto;gap:6px}
+        .orca-aw-btn{height:34px;border-radius:10px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;font-size:11px;font-weight:800;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
+        .orca-aw-start{background:#16a34a;border-color:#15803d;color:#ffffff}
+        .orca-aw-start.alert{background:#dc2626;border-color:#b91c1c;color:#ffffff}
+        .orca-aw-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:2px}
+        .orca-aw-sl-lbl{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#475569;margin-bottom:2px}
+        .orca-aw-sl-lbl b{color:#0f172a}
+        .orca-aw-row2 input[type="range"]{width:100%;margin:0 !important;accent-color:#0066ff}
+        .orca-aw-row3{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+        .orca-aw-field{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid #cbd5e1;border-radius:10px;padding:4px 8px;background:#f8fafc}
+        .orca-aw-field span{font-size:11px;font-weight:700;color:#475569;white-space:nowrap}
+        .orca-aw-field input{width:64px;border:none;background:transparent;text-align:right;font-size:12px;font-weight:800;color:#0f172a;outline:none}
+        .orca-aw-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding-top:6px;border-top:1px solid rgba(15,23,42,.08);font-size:11px;font-weight:700;color:#334155}
+        .orca-aw-status{font-size:11px;color:#475569;line-height:1.3}
+      </style>
 
-      <div class="sk-card" style="padding:7px 9px;">
-        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:4px;align-items:end;">
-          <div><span class="sk-lbl">Łańcuch</span><input id="aw-chain" type="number" value="30" min="5" max="300" class="sk-inp" style="height:32px;padding:3px 5px;font-size:12px;"></div>
-          <div><span class="sk-lbl">Łódź+zap.</span><input id="aw-margin" type="number" value="15" min="0" max="100" class="sk-inp" style="height:32px;padding:3px 5px;font-size:12px;"></div>
-          <button id="aw-main-btn" class="sk-btn-pri" style="height:32px;padding:0 9px;font-size:12px;background:#2f9e44;border-color:#40c057;white-space:nowrap;">🛡️ Włącz</button>
-          <button id="aw-stop" class="sk-btn-sec" style="height:32px;padding:0 8px;font-size:12px;white-space:nowrap;">⏹️ Stop</button>
+      <div class="orca-aw-card">
+        <div class="orca-aw-hdr">
+          <span class="orca-aw-title">Alarm Kotwiczny</span>
+          <div class="orca-aw-hdr-btns">
+            <button type="button" class="orca-aw-mapbtn" id="aw-map-btn">Mapa</button>
+            <button type="button" class="orca-aw-x" id="aw-close-btn" aria-label="Zamknij">✕</button>
+          </div>
         </div>
-      </div>
 
-      <div id="aw-status" class="sk-card" style="color:#b0b8c4;line-height:1.35;padding:6px 8px;">
-        Ustaw pozycję kotwicy (GPS lub kliknięciem na mapie) i włącz strażnika.
+        <div class="orca-aw-row1">
+          <button type="button" class="orca-aw-btn" id="aw-pos-btn">POZYCJA</button>
+          <button type="button" class="orca-aw-btn orca-aw-start" id="aw-main-btn">START KOTWICA</button>
+          <button type="button" class="orca-aw-btn" id="aw-stop-btn">STOP</button>
+        </div>
+
+        <div class="orca-aw-row2">
+          <div>
+            <div class="orca-aw-sl-lbl"><span>Azymut</span><b id="aw-az-val">045°</b></div>
+            <input id="aw-az" type="range" min="0" max="359" value="45">
+          </div>
+          <div>
+            <div class="orca-aw-sl-lbl"><span>Kąt łukowania</span><b id="aw-sw-val">120°</b></div>
+            <input id="aw-sw" type="range" min="30" max="360" step="10" value="120">
+          </div>
+        </div>
+
+        <div class="orca-aw-row3">
+          <label class="orca-aw-field"><span>Łańcuch</span><input id="aw-chain" type="number" value="30" min="5" max="300"><span>m</span></label>
+          <label class="orca-aw-field"><span>Zapas</span><input id="aw-margin" type="number" value="15" min="0" max="100"><span>m</span></label>
+        </div>
+
+        <div class="orca-aw-foot">
+          <span id="aw-coords">φ --°--.--'N · λ ---°--.--'E</span>
+          <span id="aw-rad">Promień: 45 m</span>
+        </div>
+
+        <div class="orca-aw-status" id="aw-status">Wskaż pozycję na mapie (Mapa), pobierz GPS (POZYCJA) i uruchom strażnika.</div>
       </div>
     `;
 
-    const latIn = box.querySelector('#aw-lat'), lonIn = box.querySelector('#aw-lon');
-    const chainIn = box.querySelector('#aw-chain'), marginIn = box.querySelector('#aw-margin');
-    const radLbl = box.querySelector('#aw-rad-lbl'), statusEl = box.querySelector('#aw-status');
+    const mapBtn = box.querySelector('#aw-map-btn');
+    const closeBtn = box.querySelector('#aw-close-btn');
+    const posBtn = box.querySelector('#aw-pos-btn');
     const mainBtn = box.querySelector('#aw-main-btn');
+    const stopBtn = box.querySelector('#aw-stop-btn');
+    const azIn = box.querySelector('#aw-az');
+    const swIn = box.querySelector('#aw-sw');
+    const azVal = box.querySelector('#aw-az-val');
+    const swVal = box.querySelector('#aw-sw-val');
+    const chainIn = box.querySelector('#aw-chain');
+    const marginIn = box.querySelector('#aw-margin');
+    const coordsEl = box.querySelector('#aw-coords');
+    const radEl = box.querySelector('#aw-rad');
+    const statusEl = box.querySelector('#aw-status');
 
-    const getRadius = () => (parseFloat(chainIn.value) || 30) + (parseFloat(marginIn.value) || 15);
+    const getRadius = () => Math.max(5, (parseFloat(chainIn.value) || 30) + (parseFloat(marginIn.value) || 15));
+    const getAzim = () => ((parseInt(azIn.value, 10) || 0) % 360 + 360) % 360;
+    const getSwing = () => Math.max(30, Math.min(360, parseInt(swIn.value, 10) || 360));
+
     const setIdleBtn = () => {
-      mainBtn.style.background = '#2f9e44';
-      mainBtn.style.borderColor = '#40c057';
-      mainBtn.textContent = '🛡️ Włącz';
+      mainBtn.classList.remove('alert');
+      mainBtn.textContent = 'START KOTWICA';
     };
 
-    function setCircleColor(alertMode) {
+    const setPickMode = (on) => {
+      pickMode = on;
+      mapBtn.classList.toggle('on', on);
+      if (on) statusEl.innerHTML = `<span style="color:#0066ff;font-weight:700;">Kliknij na mapie, aby ustawić pozycję rzucenia kotwicy.</span>`;
+    };
+
+    function syncMeta() {
+      const r = getRadius();
+      const az = getAzim();
+      const sw = getSwing();
+      azVal.textContent = `${String(az).padStart(3, '0')}°`;
+      swVal.textContent = `${sw}°`;
+      radEl.textContent = `Promień: ${r} m`;
+      coordsEl.textContent = ancPos
+        ? `φ ${fmtCoordDM(ancPos[1], true)} · λ ${fmtCoordDM(ancPos[0], false)}`
+        : `φ --°--.--'N · λ ---°--.--'E`;
+      return { r, az, sw };
+    }
+
+    function setZoneColor(alertMode) {
       if (!mapa || !mapa.getLayer('sk-anc-line')) return;
-      const col = alertMode ? '#e03131' : '#51cf66';
+      const col = alertMode ? '#dc2626' : '#16a34a';
       mapa.setPaintProperty('sk-anc-line', 'line-color', col);
       mapa.setPaintProperty('sk-anc-fill', 'fill-color', col);
     }
 
     function drawZone(lon, lat, fly = true) {
       ancPos = [lon, lat];
-      latIn.value = lat.toFixed(5);
-      lonIn.value = lon.toFixed(5);
-      const r = getRadius();
-      radLbl.textContent = `Promień: ${r} m`;
-
+      const { r, az, sw } = syncMeta();
       if (!mapa) return;
       if (fly) mapa.flyTo({ center: ancPos, zoom: 17 });
 
       if (!anchorMarker) {
         const el = document.createElement('div');
-        el.style.cssText = 'background:#14171f;border:2px solid #fff;color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.9);';
+        el.style.cssText = 'background:#0f172a;border:2px solid #fff;color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.45);';
         el.textContent = '⚓';
         anchorMarker = new maplibregl.Marker({ element: el }).setLngLat(ancPos).addTo(mapa);
       } else anchorMarker.setLngLat(ancPos);
 
-      const poly = circleGeoJSON(ancPos, r);
+      const poly = zoneGeoJSON(ancPos, r, az, sw);
       if (mapa.getSource('sk-anc-src')) mapa.getSource('sk-anc-src').setData(poly);
       else {
         mapa.addSource('sk-anc-src', { type: 'geojson', data: poly });
-        mapa.addLayer({ id: 'sk-anc-fill', type: 'fill', source: 'sk-anc-src', paint: { 'fill-color': '#51cf66', 'fill-opacity': 0.16 } });
-        mapa.addLayer({ id: 'sk-anc-line', type: 'line', source: 'sk-anc-src', paint: { 'line-color': '#51cf66', 'line-width': 2, 'line-dasharray': [3, 2] } });
+        mapa.addLayer({ id: 'sk-anc-fill', type: 'fill', source: 'sk-anc-src', paint: { 'fill-color': '#16a34a', 'fill-opacity': 0.18 } });
+        mapa.addLayer({ id: 'sk-anc-line', type: 'line', source: 'sk-anc-src', paint: { 'line-color': '#16a34a', 'line-width': 2.2, 'line-dasharray': [3, 2] } });
       }
     }
 
-    [chainIn, marginIn].forEach(inp => inp.addEventListener('input', () => {
-      radLbl.textContent = `Promień: ${getRadius()} m`;
+    [azIn, swIn, chainIn, marginIn].forEach(inp => inp.addEventListener('input', () => {
+      syncMeta();
       if (ancPos) drawZone(ancPos[0], ancPos[1], false);
     }));
 
+    mapBtn.onclick = () => setPickMode(!pickMode);
+    closeBtn.onclick = () => {
+      if (typeof window.closeDrawer === 'function') window.closeDrawer();
+      else {
+        mod.onClose(mapa);
+        box.innerHTML = '';
+      }
+    };
+
     if (mapa) {
-      clickHandler = (e) => drawZone(e.lngLat.lng, e.lngLat.lat, false);
+      clickHandler = (e) => {
+        if (!pickMode) return;
+        drawZone(e.lngLat.lng, e.lngLat.lat, false);
+        setPickMode(false);
+        statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Ustawiono kotwicę z mapy.</span>`;
+      };
       mapa.on('click', clickHandler);
     }
-    box.querySelector('#aw-gps').onclick = () => {
+
+    posBtn.onclick = () => {
+      setPickMode(false);
       const cached = window.__orcaLastPos;
       if (cached && (Date.now() - cached.timestamp) < 60000) {
         const { longitude, latitude, accuracy } = cached.coords;
         drawZone(longitude, latitude, true);
-        statusEl.innerHTML = `<span style="color:#51cf66;">✅ Ustawiono kotwicę z GPS (±${Math.round(accuracy || 15)} m).</span>`;
+        statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Pozycja GPS (±${Math.round(accuracy || 15)} m).</span>`;
         return;
       }
-
-      if (!navigator.geolocation) { statusEl.innerHTML = `<span style="color:#f03e3e;">Brak obsługi GPS w przeglądarce.</span>`; return; }
-      statusEl.textContent = '⏳ Pobieranie pozycji kotwicy z GPS...';
+      if (!navigator.geolocation) {
+        statusEl.innerHTML = `<span style="color:#dc2626;">Brak GPS w przeglądarce.</span>`;
+        return;
+      }
+      statusEl.textContent = 'Pobieranie pozycji GPS...';
       navigator.geolocation.getCurrentPosition(
         p => {
-          if (typeof window.publishOrcaPos === 'function') {
-            window.publishOrcaPos(p.coords.longitude, p.coords.latitude, p.coords.accuracy, p.coords.heading, p.coords.speed);
-          }
+          window.publishOrcaPos?.(p.coords.longitude, p.coords.latitude, p.coords.accuracy, p.coords.heading, p.coords.speed);
           drawZone(p.coords.longitude, p.coords.latitude, true);
-          statusEl.innerHTML = `<span style="color:#51cf66;">✅ Ustawiono kotwicę z GPS (±${Math.round(p.coords.accuracy)} m).</span>`;
+          statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Pozycja GPS (±${Math.round(p.coords.accuracy)} m).</span>`;
         },
-        () => { statusEl.innerHTML = `<span style="color:#f03e3e;">❌ Błąd odczytu GPS. Sprawdź uprawnienia.</span>`; },
+        () => { statusEl.innerHTML = `<span style="color:#dc2626;">Błąd odczytu GPS.</span>`; },
         { enableHighAccuracy: true, timeout: 10000 }
       );
     };
@@ -1589,37 +1712,44 @@ const hp = hypothermiaInfo(tw);
         alarmMuted = true;
         stopAlarmEffects();
         setIdleBtn();
-        statusEl.innerHTML = `<span style="color:#fcc419;">🔕 Alarm wyciszony. Monitoring GPS nadal aktywny.</span>`;
+        statusEl.innerHTML = `<span style="color:#b45309;font-weight:700;">Alarm wyciszony — monitoring GPS aktywny.</span>`;
         return;
       }
 
-      const lat = parseFloat(latIn.value), lon = parseFloat(lonIn.value);
-      if (isNaN(lat) || isNaN(lon)) {
-        statusEl.innerHTML = `<span style="color:#f03e3e;">⚠️ Najpierw podaj lub wskaż pozycję kotwicy!</span>`;
+      if (!ancPos) {
+        statusEl.innerHTML = `<span style="color:#dc2626;font-weight:700;">Najpierw wskaż pozycję (Mapa lub POZYCJA).</span>`;
         return;
       }
 
+      setPickMode(false);
       alarmMuted = false;
-      drawZone(lon, lat, true);
+      maxDistSeen = 0;
+      drawZone(ancPos[0], ancPos[1], true);
 
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === 'suspended') audioCtx.resume();
       try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
 
       if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      statusEl.innerHTML = `<span style="color:#51cf66;">🛡️ Strażnik aktywny! Oczekiwanie na sygnał GPS...</span>`;
+      statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Strażnik aktywny — czekam na GPS...</span>`;
 
       watchId = navigator.geolocation.watchPosition(
         p => {
           const cur = [p.coords.longitude, p.coords.latitude];
           const acc = Math.round(p.coords.accuracy);
-          const r = getRadius();
+          const { r, az, sw } = syncMeta();
           const d = Math.round(distMeters(ancPos, cur));
+          if (d > maxDistSeen) maxDistSeen = d;
+          const brg = bearingDeg(ancPos, cur);
+          const outOfArc = sw < 360 && angleDiffDeg(brg, az) > sw / 2;
+          const breached = d > r || outOfArc;
+
+          window.publishOrcaPos?.(p.coords.longitude, p.coords.latitude, p.coords.accuracy, p.coords.heading, p.coords.speed);
 
           if (mapa) {
             if (!boatMarker) {
               const bel = document.createElement('div');
-              bel.style.cssText = 'width:14px;height:14px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 10px #38bdf8;';
+              bel.style.cssText = 'width:14px;height:14px;border-radius:50%;background:#0066ff;border:2px solid #fff;box-shadow:0 0 10px rgba(0,102,255,.8);';
               boatMarker = new maplibregl.Marker({ element: bel }).setLngLat(cur).addTo(mapa);
             } else boatMarker.setLngLat(cur);
 
@@ -1627,45 +1757,46 @@ const hp = hypothermiaInfo(tw);
             if (mapa.getSource('sk-anc-tether-src')) mapa.getSource('sk-anc-tether-src').setData(lineGeo);
             else {
               mapa.addSource('sk-anc-tether-src', { type: 'geojson', data: lineGeo });
-              mapa.addLayer({ id: 'sk-anc-tether', type: 'line', source: 'sk-anc-tether-src', paint: { 'line-color': '#ffffff', 'line-width': 1.5, 'line-dasharray': [2, 2] } });
+              mapa.addLayer({ id: 'sk-anc-tether', type: 'line', source: 'sk-anc-tether-src', paint: { 'line-color': '#0f172a', 'line-width': 1.5, 'line-dasharray': [2, 2] } });
             }
           }
 
-          if (d > r) {
-            setCircleColor(true);
-            statusEl.style.borderColor = '#e03131';
-            statusEl.innerHTML = `<div style="color:#f03e3e;font-weight:700;">🚨 ALARM! ZERWANIE KOTWICY!</div><div style="color:#fff;">Odległość: <b>${d} m</b> (limit ${r} m)</div>`;
+          if (breached) {
+            setZoneColor(true);
+            const reason = d > r ? `LIMIT ${r} m` : `POZA ŁUKIEM ${sw}°`;
+            statusEl.innerHTML = `<span style="color:#dc2626;font-weight:800;">ALARM! ${reason} · ${d} m (namiar ${String(brg).padStart(3,'0')}°, max ${maxDistSeen} m)</span>`;
             if (!alarmMuted && !isAlarm) {
               isAlarm = true;
               flashEl.style.display = 'block';
               playAlarmBeep();
               alarmTimer = setInterval(playAlarmBeep, 900);
               if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
-              mainBtn.style.background = '#e03131';
-              mainBtn.style.borderColor = '#f03e3e';
-              mainBtn.textContent = '🔕 Wyłącz';
+              mainBtn.classList.add('alert');
+              mainBtn.textContent = 'WYCISZ';
             }
           } else {
             alarmMuted = false;
             stopAlarmEffects();
-            setCircleColor(false);
-            statusEl.style.borderColor = '#2b3340';
+            setZoneColor(false);
             setIdleBtn();
-            statusEl.innerHTML = `<span style="color:#51cf66;font-weight:700;">🟢 Bezpiecznie: ${d} m / ${r} m</span> <span style="color:#b0b8c4;">(GPS ±${acc} m)</span>`;
+            statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">OK · ${d} m / ${r} m</span> · namiar ${String(brg).padStart(3,'0')}° · max ${maxDistSeen} m · GPS ±${acc} m`;
           }
         },
-        () => { statusEl.innerHTML = `<span style="color:#ff922b;">⚠️ Utracono sygnał GPS podczas monitorowania!</span>`; },
+        () => { statusEl.innerHTML = `<span style="color:#b45309;font-weight:700;">Utracono sygnał GPS podczas monitorowania.</span>`; },
         { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
       );
     };
 
-    box.querySelector('#aw-stop').onclick = () => {
+    stopBtn.onclick = () => {
       stopAll(mapa);
       ancPos = null;
-      statusEl.style.borderColor = '#2b3340';
-      statusEl.textContent = '⏹️ Strażnik zatrzymany. Wyczyszczono.';
+      setPickMode(false);
+      syncMeta();
+      statusEl.textContent = 'Strażnik zatrzymany.';
       setIdleBtn();
     };
+
+    syncMeta();
   };
 })();
 // === MODUŁ 7: REJESTRATOR REC I LOGBOOK Z WYKRESEM PRĘDKOŚCI ===
