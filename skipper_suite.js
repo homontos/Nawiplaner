@@ -1690,29 +1690,51 @@ const hp = hypothermiaInfo(tw);
     }
 
     posBtn.onclick = () => {
+const readCachedPos = () => {
+      const candidates = [
+        window.__orcaLastPos,
+        window.orcaLastPos,
+        window.__orcaPos,
+      ];
+      for (const c of candidates) {
+        if (!c) continue;
+        const coords = c.coords || c;
+        const lon = coords.longitude ?? coords.lng ?? coords.lon;
+        const lat = coords.latitude ?? coords.lat;
+        const ts = c.timestamp || Date.now();
+        if (typeof lon === 'number' && typeof lat === 'number' && (Date.now() - ts) < 120000) {
+          return { lon, lat, acc: coords.accuracy ?? 15 };
+        }
+      }
+      return null;
+    };
+
+    const centerOnCurrentPosition = (reasonLabel = 'GPS') => {
       pickMode = true;
-      const cached = window.__orcaLastPos;
-      if (cached && (Date.now() - cached.timestamp) < 60000) {
-        const { longitude, latitude, accuracy } = cached.coords;
-        drawZone(longitude, latitude, true);
-        statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Pozycja GPS (±${Math.round(accuracy || 15)} m).</span>`;
-        return;
+      const cached = readCachedPos();
+      if (cached) {
+        drawZone(cached.lon, cached.lat, true);
+        statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">${reasonLabel} (±${Math.round(cached.acc)} m).</span>`;
       }
       if (!navigator.geolocation) {
-        statusEl.innerHTML = `<span style="color:#dc2626;">Brak GPS w przeglądarce.</span>`;
+        if (!cached) statusEl.innerHTML = `<span style="color:#dc2626;">Brak GPS w przeglądarce.</span>`;
         return;
       }
-      statusEl.textContent = 'Pobieranie pozycji GPS...';
+      if (!cached) statusEl.textContent = 'Pobieranie pozycji GPS...';
       navigator.geolocation.getCurrentPosition(
         p => {
           window.publishOrcaPos?.(p.coords.longitude, p.coords.latitude, p.coords.accuracy, p.coords.heading, p.coords.speed);
           drawZone(p.coords.longitude, p.coords.latitude, true);
           statusEl.innerHTML = `<span style="color:#15803d;font-weight:700;">Pozycja GPS (±${Math.round(p.coords.accuracy)} m).</span>`;
         },
-        () => { statusEl.innerHTML = `<span style="color:#dc2626;">Błąd odczytu GPS.</span>`; },
-        { enableHighAccuracy: true, timeout: 10000 }
+        () => {
+          if (!cached) statusEl.innerHTML = `<span style="color:#dc2626;">Błąd odczytu GPS.</span>`;
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
       );
     };
+
+    posBtn.onclick = () => centerOnCurrentPosition('Pozycja GPS');
 
     mainBtn.onclick = async () => {
       if (isAlarm) {
