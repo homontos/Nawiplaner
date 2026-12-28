@@ -819,7 +819,9 @@ const mods = window.SKIPPER_MODULES || [];
         }
 
         if (drawer) drawer.setAttribute("data-mod", modId || "");
-
+const isAnchor = modId === "anchor-watch";
+        const hdr = drawer ? drawer.querySelector(".dr-header") : null;
+        if (hdr) hdr.style.display = isAnchor ? "none" : "";
         body.innerHTML = "";
         titleEl.textContent = (modId === "okno-pogodowe")
           ? "Pogoda 48h + Hipotermia"
