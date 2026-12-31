@@ -278,23 +278,27 @@
     body.night-vision { filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.65) contrast(1.18); }
     .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
 
-/* >>> START: WX 48H DRAWER STRIP >>> */
+/* >>> START: POGODA 48H PRO >>> */
+    #orca-drawer[data-mod="okno-pogodowe"] {
+      height: calc(52vh + 54px + var(--sb));
+      max-height: none;
+    }
     #dr-body {
-      padding-top: 8px !important;
+      padding-top: 6px !important;
     }
     .wx48-strip {
       background: var(--surf);
       border: 1px solid var(--brd);
       border-radius: 16px;
-      padding: 8px 8px 10px 8px;
+      padding: 8px 8px 9px 8px;
       margin-top: 0;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .wx48-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       font-size: 11px;
       font-weight: 700;
       color: var(--dim);
@@ -311,40 +315,65 @@
     .wx48-grid {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 4px;
+      gap: 5px;
       text-align: center;
     }
     .wx48-col {
       background: var(--bg);
       border: 1px solid var(--brd);
       border-radius: 12px;
-      padding: 6px 2px;
+      padding: 7px 3px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      align-items: center;
+      gap: 3px;
+    }
+    .wx48-col.active {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 1px rgba(0, 102, 255, 0.2);
     }
     .wx48-time { font-size: 10px; font-weight: 800; color: var(--dim); }
-    .wx48-top {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      line-height: 1.1;
+    .wx48-ico { font-size: 24px; line-height: 1.1; }
+    .wx48-temp { font-size: 16px; font-weight: 900; color: var(--txt); font-variant-numeric: tabular-nums; line-height: 1.1; }
+
+    .wx48-axis-box {
+      background: var(--bg);
+      border: 1px solid var(--brd);
+      border-radius: 12px;
+      padding: 6px 8px;
+      margin-top: 6px;
     }
-    .wx48-ico { font-size: 14px; }
-    .wx48-temp { font-size: 12px; font-weight: 800; color: var(--txt); font-variant-numeric: tabular-nums; }
-    .wx48-wind { font-size: 10px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .wx48-wave {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
+    .wx48-axis-title {
+      display: flex;
+      justify-content: space-between;
       font-size: 10px;
       font-weight: 800;
-      white-space: nowrap;
+      color: var(--dim);
+      margin-bottom: 2px;
+    }
+    .wx48-svg { width: 100%; display: block; overflow: visible; }
+    .wx48-rain-labels {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--dim);
+      text-align: center;
+      margin-top: 2px;
       font-variant-numeric: tabular-nums;
     }
-    .wx48-wave svg { width: 12px; height: 12px; flex-shrink: 0; }
+    .wx48-hypo {
+      margin-top: 6px;
+      padding: 6px 9px;
+      border-radius: 10px;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      color: #9a3412;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.3;
+      font-variant-numeric: tabular-nums;
+    }
 
     .wx-lvl-ok { color: #15803d; }
     .wx-lvl-mod { color: #d97706; }
@@ -353,25 +382,15 @@
     .wx-lvl-ext { color: #7e22ce; }
 
     #zg-wave-card { display: none !important; }
-
-    /* Ukrycie wiersza "Punkt: ..." i przycisku "Odśwież 48h" */
     #dr-body button[onclick*="48"],
     #dr-body [id*="refresh-48"],
     #dr-body [class*="refresh-48"],
     #dr-body .wx48-strip ~ div:has(button),
-    #dr-body .wx48-strip + div > button[class*="btn"] {
+    #dr-body .wx48-strip + div > button[class*="btn"],
+    #dr-body input[type="range"] {
       display: none !important;
     }
-
-    /* Suwak pod kafelkami (Wiatr / Fala / Pow.) */
-    #dr-body input[type="range"] {
-      display: block;
-      width: 100%;
-      margin: 10px 0 2px 0 !important;
-      position: relative;
-      z-index: 2;
-    }
-    /* <<< END: WX 48H DRAWER STRIP <<< */
+/* <<< END: POGODA 48H PRO <<< */
     /* Podniesienie GPS i panelu kursu/prędkości, gdy szuflada jest zwinięta */
 body.sk-drawer-min .maplibregl-ctrl-bottom-right,
 body.sk-drawer-min .maplibregl-ctrl-bottom-left,
@@ -656,7 +675,7 @@ window.__recActive = false;
         }
       }
 
-   // >>> START: WX 48H DRAWER STRIP JS >>>
+   // >>> START: POGODA 48H PRO JS >>>
       function wxCodeToIcon(code) {
         if (code === 0) return "☀️";
         if (code <= 2) return "🌤️";
@@ -669,41 +688,20 @@ window.__recActive = false;
         return "☁️";
       }
 
-      function degToCompassArrow(deg) {
-        if (typeof deg !== "number" || Number.isNaN(deg)) return "";
-        const arrows = ["↓", "↙", "←", "↖", "↑", "↗", "→", "↘"];
-        return arrows[Math.round(((deg + 180) % 360) / 45) % 8];
+      function waveColor(m) {
+        if (m == null || Number.isNaN(m)) return "#64748b";
+        if (m < 0.6) return "#0ea5e9";
+        if (m < 1.2) return "#10b981";
+        if (m < 2.0) return "#f59e0b";
+        return "#ef4444";
       }
 
-      function degToCard(deg) {
-        if (typeof deg !== "number" || Number.isNaN(deg)) return "";
-        const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-        return dirs[Math.round(deg / 45) % 8];
-      }
-
-      function windScaleClass(kt) {
-        if (kt == null || Number.isNaN(kt)) return "";
-        if (kt < 12) return "wx-lvl-ok";
-        if (kt < 18) return "wx-lvl-mod";
-        if (kt < 25) return "wx-lvl-high";
-        if (kt < 34) return "wx-lvl-alert";
-        return "wx-lvl-ext";
-      }
-
-      function waveScaleClass(m) {
-        if (m == null || Number.isNaN(m)) return "";
-        if (m < 0.8) return "wx-lvl-ok";
-        if (m < 1.5) return "wx-lvl-mod";
-        if (m < 2.2) return "wx-lvl-high";
-        if (m < 3.0) return "wx-lvl-alert";
-        return "wx-lvl-ext";
-      }
-
-      function proWaveSvg() {
-        return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M2 15c2.2 0 3.3-2 5.5-2s3.3 2 5.5 2 3.3-2 5.5-2 2.4 1.2 3.5 1.8"/>
-          <path d="M2 19.5c2.2 0 3.3-2 5.5-2s3.3 2 5.5 2 3.3-2 5.5-2 2.4 1.2 3.5 1.8"/>
-        </svg>`;
+      function hypoSummary(waterTemp, airTemp, windKt) {
+        if (waterTemp == null || Number.isNaN(waterTemp)) return "Hipotermia: brak danych o wodzie";
+        const wc = airTemp != null && windKt != null ? (airTemp - windKt * 0.25).toFixed(1) : "–";
+        if (waterTemp <= 6) return `Hipotermia: Woda ${waterTemp.toFixed(1)}°C · Ryzyko wysokie: orient. <1h bez pianki · Odczuwalna ${wc}°C`;
+        if (waterTemp <= 12) return `Hipotermia: Woda ${waterTemp.toFixed(1)}°C · Ryzyko podwyższone · Odczuwalna ${wc}°C`;
+        return `Hipotermia: Woda ${waterTemp.toFixed(1)}°C · Umiarkowane wychłodzenie · Odczuwalna ${wc}°C`;
       }
 
       window.setWxPoint = function(lngLat, openDrawerIfWx = false) {
@@ -716,7 +714,84 @@ window.__recActive = false;
         }
       };
 
-window.renderWx48Strip = async function(container, offsetHours = 0) {
+      function buildWindAxisSvg(hoursSlice, windArr, dirArr) {
+        const w = 360, h = 44, yLine = 28;
+        const n = hoursSlice.length;
+        const stepX = w / Math.max(1, n - 1);
+        let arrows = "";
+        for (let i = 0; i < n; i++) {
+          const x = i * stepX;
+          const deg = typeof dirArr[i] === "number" ? (dirArr[i] + 180) % 360 : 180;
+          const kt = windArr[i];
+          const col = kt >= 25 ? "#dc2626" : kt >= 16 ? "#d97706" : "#0f766e";
+          arrows += `<g transform="translate(${x.toFixed(1)},${yLine}) rotate(${deg})">
+            <line x1="0" y1="-5" x2="0" y2="5" stroke="${col}" stroke-width="1.6" stroke-linecap="round"/>
+            <polyline points="-2.5,2.2 0,5.5 2.5,2.2" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>`;
+        }
+        const labelIdx = [0, 12, 24, 36, 48].filter(i => i < n);
+        const labels = labelIdx.map(i => {
+          const x = Math.min(w - 16, Math.max(12, i * stepX));
+          const kt = windArr[i] != null ? Math.round(windArr[i]) + "kt" : "–";
+          return `<text x="${x.toFixed(1)}" y="11" font-size="9.5" font-weight="800" fill="#0f172a" text-anchor="middle">${kt}</text>`;
+        }).join("");
+
+        return `<svg class="wx48-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+          <line x1="0" y1="${yLine}" x2="${w}" y2="${yLine}" stroke="#cbd5e1" stroke-width="1.2"/>
+          ${labels}
+          ${arrows}
+        </svg>`;
+      }
+
+      function buildWaveAxisSvg(waveArr) {
+        const w = 360, h = 42;
+        const n = waveArr.length;
+        const stepX = w / Math.max(1, n - 1);
+        const vals = waveArr.map(v => (typeof v === "number" && !Number.isNaN(v) ? v : 0));
+        const maxV = Math.max(0.8, ...vals);
+        const pts = vals.map((v, i) => {
+          const x = i * stepX;
+          const y = 34 - (v / maxV) * 20;
+          return [x, y, v];
+        });
+
+        let segs = "";
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [x1, y1, v1] = pts[i];
+          const [x2, y2] = pts[i + 1];
+          segs += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${waveColor(v1)}" stroke-width="2.4" stroke-linecap="round"/>`;
+        }
+        const labelIdx = [0, 12, 24, 36, 48].filter(i => i < pts.length);
+        const labels = labelIdx.map(i => {
+          const [x, y, v] = pts[i];
+          const lx = Math.min(w - 16, Math.max(14, x));
+          const ly = Math.max(10, y - 6);
+          return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="9.5" font-weight="800" fill="#0f172a" text-anchor="middle">${v.toFixed(1)}m</text>`;
+        }).join("");
+
+        return `<svg class="wx48-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+          ${segs}
+          ${labels}
+        </svg>`;
+      }
+
+      function buildRainBarsSvg(rainArr) {
+        const w = 360, h = 34;
+        const n = rainArr.length;
+        const bw = w / Math.max(1, n);
+        const vals = rainArr.map(v => (typeof v === "number" && !Number.isNaN(v) ? v : 0));
+        const maxR = Math.max(0.5, ...vals);
+        const bars = vals.map((v, i) => {
+          const bh = Math.max(2, (v / maxR) * 26);
+          const x = i * bw + 0.6;
+          const y = h - bh;
+          const fill = v > 0.05 ? "#3b82f6" : "#cbd5e1";
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1.8, bw - 1.4).toFixed(1)}" height="${bh.toFixed(1)}" rx="1" fill="${fill}"/>`;
+        }).join("");
+        return `<svg class="wx48-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">${bars}</svg>`;
+      }
+
+      window.renderWx48Strip = async function(container, offsetHours = 0) {
         if (!container) return;
         const coords = wxSelectedCoords || (Array.isArray(userCoords) ? userCoords : [18.60, 54.55]);
         const lon = Number(coords[0]).toFixed(2);
@@ -735,16 +810,21 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
                 <span id="wx48-status">ładowanie…</span>
               </span>
             </div>
-            <div class="wx48-grid" id="wx48-grid">
-              ${["Teraz", "+6h", "+12h", "+24h", "+48h"].map(lbl => `
-                <div class="wx48-col">
-                  <div class="wx48-time">${lbl}</div>
-                  <div class="wx48-top"><span class="wx48-ico">⏳</span><span class="wx48-temp">–</span></div>
-                  <div class="wx48-wind">–</div>
-                  <div class="wx48-wave">–</div>
-                </div>
-              `).join("")}
+            <div class="wx48-grid" id="wx48-grid"></div>
+            <div class="wx48-axis-box">
+              <div class="wx48-axis-title"><span>Wiatr · kierunek ciągły (0–48h)</span><span id="wx48-wind-now">–</span></div>
+              <div id="wx48-wind-axis"></div>
             </div>
+            <div class="wx48-axis-box">
+              <div class="wx48-axis-title"><span>Fala · profil wysokości</span><span id="wx48-wave-now">–</span></div>
+              <div id="wx48-wave-axis"></div>
+            </div>
+            <div class="wx48-axis-box">
+              <div class="wx48-axis-title"><span>Opady (mm/h)</span><span id="wx48-rain-now">–</span></div>
+              <div id="wx48-rain-axis"></div>
+              <div class="wx48-rain-labels" id="wx48-rain-labels"></div>
+            </div>
+            <div class="wx48-hypo" id="wx48-hypo">Hipotermia: ładowanie…</div>
           `;
           container.prepend(box);
         } else {
@@ -754,8 +834,8 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
 
         const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
         const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
-        const wUrl = `${apiW}?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&daily=sunrise,sunset&wind_speed_unit=kn&forecast_days=3&timezone=Europe%2FWarsaw`;
-        const mUrl = `${apiM}?latitude=${lat}&longitude=${lon}&hourly=wave_height&forecast_days=3&timezone=Europe%2FWarsaw`;
+        const wUrl = `${apiW}?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation&daily=sunrise,sunset&wind_speed_unit=kn&forecast_days=3&timezone=Europe%2FWarsaw`;
+        const mUrl = `${apiM}?latitude=${lat}&longitude=${lon}&hourly=wave_height,sea_surface_temperature&forecast_days=3&timezone=Europe%2FWarsaw`;
 
         try {
           const [wRes, mRes] = await Promise.all([fetch(wUrl), fetch(mUrl)]);
@@ -782,37 +862,54 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
           baseIdx = Math.min(baseIdx + Number(offsetHours || 0), times.length - 1);
 
           const steps = [
-            { label: offsetHours ? `+${offsetHours}h` : "Teraz", h: 0 },
-            { label: `+${offsetHours + 6}h`, h: 6 },
-            { label: `+${offsetHours + 12}h`, h: 12 },
-            { label: `+${offsetHours + 24}h`, h: 24 },
-            { label: `+${offsetHours + 48}h`, h: 48 }
+            { label: "Teraz", h: 0 },
+            { label: "+6h", h: 6 },
+            { label: "+12h", h: 12 },
+            { label: "+24h", h: 24 },
+            { label: "+48h", h: 48 }
           ];
 
           const grid = box.querySelector("#wx48-grid");
-          grid.innerHTML = steps.map(s => {
+          grid.innerHTML = steps.map((s, idxTile) => {
             const idx = Math.min(baseIdx + s.h, times.length - 1);
             const code = w.hourly.weather_code?.[idx];
             const temp = w.hourly.temperature_2m?.[idx];
-            const wind = w.hourly.wind_speed_10m?.[idx];
-            const wdir = w.hourly.wind_direction_10m?.[idx];
-            const wave = m?.hourly?.wave_height?.[idx];
-
-            const wCls = windScaleClass(wind);
-            const mCls = waveScaleClass(wave);
-
             return `
-              <div class="wx48-col">
+              <div class="wx48-col ${idxTile === 0 ? "active" : ""}">
                 <div class="wx48-time">${s.label}</div>
-                <div class="wx48-top">
-                  <span class="wx48-ico">${wxCodeToIcon(code)}</span>
-                  <span class="wx48-temp">${temp != null ? Math.round(temp) + "°" : "–"}</span>
-                </div>
-                <div class="wx48-wind ${wCls}">${wind != null ? Math.round(wind) + "kt" : "–"} ${degToCard(wdir)} ${degToCompassArrow(wdir)}</div>
-                <div class="wx48-wave ${mCls}">${proWaveSvg()}<span>${wave != null ? wave.toFixed(1) + "m" : "–"}</span></div>
+                <div class="wx48-ico">${wxCodeToIcon(code)}</div>
+                <div class="wx48-temp">${temp != null ? Math.round(temp) + "°" : "–"}</div>
               </div>
             `;
           }).join("");
+
+          const sliceEnd = Math.min(baseIdx + 49, times.length);
+          const sliceTimes = times.slice(baseIdx, sliceEnd);
+          const windSlice = (w.hourly.wind_speed_10m || []).slice(baseIdx, sliceEnd);
+          const dirSlice = (w.hourly.wind_direction_10m || []).slice(baseIdx, sliceEnd);
+          const waveSlice = (m?.hourly?.wave_height || []).slice(baseIdx, sliceEnd);
+          const rainSlice = (w.hourly.precipitation || []).slice(baseIdx, sliceEnd);
+
+          box.querySelector("#wx48-wind-axis").innerHTML = buildWindAxisSvg(sliceTimes, windSlice, dirSlice);
+          box.querySelector("#wx48-wave-axis").innerHTML = buildWaveAxisSvg(waveSlice);
+          box.querySelector("#wx48-rain-axis").innerHTML = buildRainBarsSvg(rainSlice);
+
+          box.querySelector("#wx48-rain-labels").innerHTML = steps.map(s => {
+            const idx = Math.min(s.h, rainSlice.length - 1);
+            const r = rainSlice[idx] ?? 0;
+            return `<span>${Number(r).toFixed(1)}mm</span>`;
+          }).join("");
+
+          const w0 = windSlice[0];
+          const m0 = waveSlice[0];
+          const r0 = rainSlice[0];
+          const t0 = w.hourly.temperature_2m?.[baseIdx];
+          const sst = m?.hourly?.sea_surface_temperature?.[baseIdx] ?? 5.2;
+
+          box.querySelector("#wx48-wind-now").textContent = w0 != null ? `${Math.round(w0)} kt` : "–";
+          box.querySelector("#wx48-wave-now").textContent = m0 != null ? `${Number(m0).toFixed(1)} m` : "–";
+          box.querySelector("#wx48-rain-now").textContent = r0 != null ? `${Number(r0).toFixed(1)} mm` : "0.0 mm";
+          box.querySelector("#wx48-hypo").textContent = hypoSummary(Number(sst), t0, w0);
 
           const st = box.querySelector("#wx48-status");
           if (st) st.textContent = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
@@ -821,7 +918,7 @@ window.renderWx48Strip = async function(container, offsetHours = 0) {
           if (st) st.textContent = "błąd API";
         }
       };
-      // <<< END: WX 48H DRAWER STRIP JS <<<
+// <<< END: POGODA 48H PRO JS <<<
       map.on("style.load", dodajWarstwyMorskieIStatki);
 
       map.on("load", () => {
