@@ -1670,6 +1670,19 @@ const hp = hypothermiaInfo(tw);
         .orca-aw-sl-lbl{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#475569;margin-bottom:2px}
         .orca-aw-sl-lbl b{color:#0f172a}
         .orca-aw-row2 input[type="range"]{width:100%;margin:0 !important;accent-color:#0066ff}
+        .orca-aw-card input[type="range"]{
+  display:block !important;
+  visibility:visible !important;
+  opacity:1 !important;
+  width:100% !important;
+  height:22px !important;
+  min-height:22px !important;
+  margin:2px 0 0 0 !important;
+  padding:0 !important;
+  accent-color:#0066ff !important;
+  -webkit-appearance:auto !important;
+  appearance:auto !important;
+}
         .orca-aw-row3{display:grid;grid-template-columns:1fr 1fr;gap:8px}
         .orca-aw-field{display:flex;align-items:center;justify-content:space-between;gap:6px;border:1px solid #cbd5e1;border-radius:10px;padding:4px 8px;background:#f8fafc}
         .orca-aw-field span{font-size:11px;font-weight:700;color:#475569;white-space:nowrap}
@@ -1807,10 +1820,10 @@ const hp = hypothermiaInfo(tw);
     closeBtn.onclick = () => {
       if (typeof window.closeDrawer === 'function') window.closeDrawer();
       else {
-        mod.onClose(mapa);
-        box.innerHTML = '';
-      }
-    };
+mod.onClose = (mapa) => {
+  if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
+  if (ptMarker) { ptMarker.remove(); ptMarker = null; }
+};
 
     if (mapa) {
       clickHandler = (e) => {
