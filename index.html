@@ -381,14 +381,9 @@
     .wx-lvl-alert { color: #dc2626; }
     .wx-lvl-ext { color: #7e22ce; }
 
-    #zg-wave-card { display: none !important; }
-    #dr-body button[onclick*="48"],
-    #dr-body [id*="refresh-48"],
-    #dr-body [class*="refresh-48"],
-#orca-drawer[data-mod="okno-pogodowe"] #dr-body > :not(#wx48-strip),
-    #dr-body .wx48-strip ~ div:has(button),
-    #dr-body .wx48-strip + div > button[class*="btn"],
-    #dr-body input[type="range"] {
+#zg-wave-card { display: none !important; }
+    #orca-drawer[data-mod="okno-pogodowe"] #dr-body > :not(#wx48-strip),
+    #orca-drawer[data-mod="okno-pogodowe"] #dr-body input[type="range"] {
       display: none !important;
     }
 /* <<< END: POGODA 48H PRO <<< */
@@ -913,6 +908,7 @@ for (let i = 0; i < n; i += 2) {
           box.querySelector("#wx48-wave-axis").innerHTML = buildWaveAxisSvg(waveSlice);
           box.querySelector("#wx48-rain-axis").innerHTML = buildRainBarsSvg(rainSlice);
 
+const steps = [0, 12, 24, 36, 48].map(h => ({ h }));
           box.querySelector("#wx48-rain-labels").innerHTML = steps.map(s => {
             const idx = Math.min(s.h, rainSlice.length - 1);
             const r = rainSlice[idx] ?? 0;
