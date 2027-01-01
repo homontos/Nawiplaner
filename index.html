@@ -794,6 +794,15 @@
           gpsWatchId = null;
         }
       };
+window.stopGPSWatch = function() {
+        if (gpsWatchId != null && "geolocation" in navigator) {
+          navigator.geolocation.clearWatch(gpsWatchId);
+          gpsWatchId = null;
+        }
+      };
+
+      // ◄── TUTAJ WKLEJ MOSTEK (window.openModule, window.closeDrawer, window.openInstruments)
+
 
       window.NAWI_HOST = {
         getMap: () => map,
