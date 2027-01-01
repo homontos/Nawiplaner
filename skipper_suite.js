@@ -822,14 +822,11 @@ const activeRoute = window.__orcaActiveRoute;
 
   let ptMarker = null, clickHandler = null;
 
-mod.onClose = (mapa) => {
- if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
- if (simTimer) { clearInterval(simTimer); simTimer = null; }
- [boatMarker, waveMarker].forEach(m => { if (m) m.remove(); });
- boatMarker = waveMarker = null;
- if (!window.__orcaActiveRoute && wps.length === 0) clearMap(mapa);
-};
 
+mod.onClose = (mapa) => {
+  if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
+  if (ptMarker) { ptMarker.remove(); ptMarker = null; }
+};
   mod.render = (box, mapa) => {
     ensureWxStyles();
     const c = mapa ? mapa.getCenter() : { lat: 54.55, lng: 18.65 };
@@ -1197,8 +1194,6 @@ const hp = hypothermiaInfo(tw);
         <button class="sk-tab" data-m="sound">🔊 Dźwięki (Mgła)</button>
         <button class="sk-tab" data-m="bft">🌬️ Skala Beauforta</button>
         <button class="sk-tab" data-m="vts" style="grid-column:span 2;">🚢 Zasady VTS i TSS (Zatoka / Świnoujście)</button>
-      </div>
-
       </div>
       <div id="cg-view"></div>
     `;
@@ -1817,13 +1812,10 @@ const hp = hypothermiaInfo(tw);
       }
     };
 
-    closeBtn.onclick = () => {
-      if (typeof window.closeDrawer === 'function') window.closeDrawer();
-      else {
-mod.onClose = (mapa) => {
-  if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
-  if (ptMarker) { ptMarker.remove(); ptMarker = null; }
-};
+closeBtn.onclick = () => {
+   if (typeof window.closeDrawer === 'function') window.closeDrawer();
+   else mod.onClose?.(mapa);
+ };
 
     if (mapa) {
       clickHandler = (e) => {
