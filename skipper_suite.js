@@ -76,6 +76,13 @@
     return sharedAudioCtx;
   };
 
+  window.__pendingOpenModule = null;
+  if (!window.openModule) {
+    window.openModule = function (modId, title) {
+      window.__pendingOpenModule = { modId, title };
+    };
+  }
+
   function boot() {
     if (document.getElementById('btn-skipper-hub')) return;
     const lewa = document.getElementById('lewa');
@@ -205,6 +212,31 @@
       document.getElementById('sk-wmin').textContent = min ? '▸' : '▾';
     };
 
+    window.openModule = function (modId, title) {
+      if (typeof window.toggleSidebar === 'function') window.toggleSidebar(false);
+      const targetId = modId === 'sar-drift' ? 'mob-mayday' : modId;
+      const list = Array.isArray(window.SKIPPER_MODULES) ? window.SKIPPER_MODULES : [];
+      const m = list.find(item => item.id === targetId) || list[0];
+      if (!m) return;
+      close();
+      active = m;
+      syncAnchorRunningUI();
+      const activeBtn = sub.querySelector(`.sk-b[data-mod-id="${m.id}"]`);
+      if (activeBtn) activeBtn.classList.add('active');
+      document.getElementById('sk-wt').textContent = title || m.title || modId;
+      const body = document.getElementById('sk-wb');
+      body.innerHTML = '<div style="color:#8b949e;">Ładowanie modułu...</div>';
+      win.classList.remove('minimized');
+      document.getElementById('sk-wmin').textContent = '▾';
+      win.classList.add('open');
+      syncDrawerMinBody();
+      if (m.render) m.render(body, getMapRef());
+    };
+
+    window.openInstruments = function (opts) {
+      window.openModule('logbook', (opts && opts.navMode) ? 'Nawigacja i Logbook' : 'Rejestrator REC i Logbook');
+    };
+
     window.SKIPPER_MODULES.forEach(m => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -275,6 +307,12 @@
         );
       }
     };
+
+    if (window.__pendingOpenModule) {
+      const p = window.__pendingOpenModule;
+      window.__pendingOpenModule = null;
+      window.openModule(p.modId, p.title);
+    }
   }
   setTimeout(boot, 450);
 })();
