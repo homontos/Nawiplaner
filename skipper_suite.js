@@ -2374,7 +2374,7 @@ mod.onClose = (mapa) => {
     draw();
   };
 })();
-// === MODUŁ 8: MOB (CZŁOWIEK ZA BURTĄ) + MAYDAY / PAN-PAN (PL/EN) + ŚCIĄGA UKF ===
+// === MODUŁ 8: MOB PRO + MAYDAY / PAN-PAN (PL/EN) + ŚCIĄGA UKF ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'mob-mayday');
   if (!mod) return;
@@ -2409,8 +2409,12 @@ mod.onClose = (mapa) => {
   }
 
   let mobStartPt = null, mobTs = 0, mobTimer = null, mobWatch = null;
-  let boatPos = null, driftSpd = 0.4, driftDir = 90;
-  let mobMarker = null, datumMarker = null;
+  let boatPos = null, boatHdg = null, driftSpd = 0.4, driftDir = 90;
+  let mobMarker = null, datumMarker = null, wakeLock = null;
+
+  function setMobActiveFlag(active) {
+    window.__mobActive = Boolean(active);
+  }
 
   function clearMobMap(mapa) {
     if (mobMarker) { mobMarker.remove(); mobMarker = null; }
@@ -2424,14 +2428,14 @@ mod.onClose = (mapa) => {
     if (!mapa || !mobStartPt) return;
     if (!mobMarker) {
       const el = document.createElement('div');
-      el.style.cssText = 'background:#e03131;border:2px solid #fff;color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font:800 9px sans-serif;box-shadow:0 0 12px #e03131;';
+      el.style.cssText = 'background:#dc2626;border:2px solid #fff;color:#fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font:800 9px sans-serif;box-shadow:0 0 0 5px rgba(220,38,38,0.28);';
       el.textContent = 'MOB';
       mobMarker = new maplibregl.Marker({ element: el }).setLngLat(mobStartPt).addTo(mapa);
     } else mobMarker.setLngLat(mobStartPt);
 
     if (!datumMarker) {
       const del = document.createElement('div');
-      del.style.cssText = 'background:#ff922b;border:1.5px solid #fff;color:#000;border-radius:50%;width:14px;height:14px;box-shadow:0 0 8px #ff922b;';
+      del.style.cssText = 'background:#ea580c;border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 8px rgba(234,88,12,0.8);';
       datumMarker = new maplibregl.Marker({ element: del }).setLngLat(curDatum).addTo(mapa);
     } else datumMarker.setLngLat(curDatum);
 
@@ -2445,10 +2449,11 @@ mod.onClose = (mapa) => {
     if (mapa.getSource('sk-mob-src')) mapa.getSource('sk-mob-src').setData(fc);
     else {
       mapa.addSource('sk-mob-src', { type: 'geojson', data: fc });
-      mapa.addLayer({ id: 'sk-mob-drift', type: 'line', source: 'sk-mob-src', filter: ['==', 'k', 'd'], paint: { 'line-color': '#ff922b', 'line-width': 2, 'line-dasharray': [2, 2] } });
-      mapa.addLayer({ id: 'sk-mob-ret', type: 'line', source: 'sk-mob-src', filter: ['==', 'k', 'r'], paint: { 'line-color': '#38bdf8', 'line-width': 3 } });
+      mapa.addLayer({ id: 'sk-mob-drift', type: 'line', source: 'sk-mob-src', filter: ['==', 'k', 'd'], paint: { 'line-color': '#ea580c', 'line-width': 2.2, 'line-dasharray': [2, 2] } });
+      mapa.addLayer({ id: 'sk-mob-ret', type: 'line', source: 'sk-mob-src', filter: ['==', 'k', 'r'], paint: { 'line-color': '#0284c7', 'line-width': 3.5 } });
     }
   }
+
   async function autoFetchDrift(lat, lon) {
     try {
       const u = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) + '&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn';
@@ -2458,6 +2463,33 @@ mod.onClose = (mapa) => {
         driftDir = (Math.round(w.current.wind_direction_10m) + 180) % 360;
       }
     } catch (e) {}
+  }
+
+  function logMobEvent(pt) {
+    if (!window.__recActive || !Array.isArray(window.__recEvents)) return;
+    window.__recEvents.push({
+      type: 'MOB',
+      text: 'Aktywacja MOB / Człowiek za burtą',
+      lon: pt[0],
+      lat: pt[1],
+      t: new Date().toISOString()
+    });
+    window.dispatchEvent(new CustomEvent('nawiplex:logbook-updated'));
+  }
+
+  async function requestWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+      }
+    } catch (e) {}
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) {
+      wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
   }
 
   mod.onClose = () => {
@@ -2470,63 +2502,120 @@ mod.onClose = (mapa) => {
     const savedMmsi = localStorage.getItem('sk_vhf_mmsi') || '';
     const c = mapa ? mapa.getCenter() : { lat: 54.52, lng: 18.55 };
     let curRef = [c.lng, c.lat];
+    let mode = 'MAYDAY', lang = 'PL', holdTimer = null;
 
-    box.innerHTML =
-      '<div style="display:flex;gap:4px;margin-bottom:6px;">' +
-        '<button id="tb-mob" class="sk-tab active" style="flex:1;">🆘 MOB / Dryf</button>' +
-        '<button id="tb-mayday" class="sk-tab" style="flex:1;">📻 MAYDAY / UKF</button>' +
-      '</div>' +
-      '<div id="pane-mob">' +
-        '<div class="sk-card" style="border-color:#e03131;">' +
-          '<div class="sk-card-hdr"><span>🚨 CZŁOWIEK ZA BURTĄ (MOB)</span><span id="mob-clk" style="color:#ff922b;font-family:monospace;">00:00</span></div>' +
-          '<button id="mob-trigger" class="sk-btn-pri" style="width:100%;padding:9px;font-size:12px;margin-bottom:6px;">🆘 ZAZNACZ POZYCJĘ MOB TERAZ</button>' +
-          '<div id="mob-readout" style="display:none;background:#14171f;border:1px solid #2b3340;border-radius:6px;padding:6px;margin-bottom:6px;">' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;text-align:center;">' +
-              '<div><div style="font-size:9px;color:#b0b8c4;">KURS POWROTNY</div><div id="mob-brg" style="font-size:16px;font-weight:800;color:#38bdf8;">---°</div></div>' +
-              '<div><div style="font-size:9px;color:#b0b8c4;">DYSTANS (Z DRYFEM)</div><div id="mob-dst" style="font-size:16px;font-weight:800;color:#51cf66;">-- m</div></div>' +
-            '</div>' +
-            '<div id="mob-pos-txt" style="font-size:9px;color:#b0b8c4;margin-top:4px;text-align:center;"></div>' +
-          '</div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">' +
-            '<div><span class="sk-lbl">Prędk. dryfu (kt)</span><input id="mob-dspd" type="number" step="0.1" value="' + driftSpd + '" class="sk-inp"></div>' +
-            '<div><span class="sk-lbl">Kierunek dryfu (°)</span><input id="mob-ddir" type="number" min="0" max="360" value="' + driftDir + '" class="sk-inp"></div>' +
-          '</div>' +
-          '<button id="mob-clr" class="sk-btn-sec" style="width:100%;margin-top:6px;padding:4px;font-size:10px;">✕ Zakończ alarm i wyczyść mapę</button>' +
-        '</div>' +
-      '</div>' +
-      '<div id="pane-mayday" style="display:none;">' +
-        '<div class="sk-card">' +
-          '<div class="sk-card-hdr"><span>📻 Generator wezwania (Kanał 16)</span></div>' +
-          '<div style="display:grid;grid-template-columns:1.3fr 1fr;gap:4px;margin-bottom:4px;">' +
-            '<div><span class="sk-lbl">Nazwa jachtu</span><input id="vhf-name" class="sk-inp" placeholder="np. S/Y POLARIS" value="' + savedName + '"></div>' +
-            '<div><span class="sk-lbl">Znak / MMSI</span><input id="vhf-mmsi" class="sk-inp" placeholder="np. 261001234" value="' + savedMmsi + '"></div>' +
-          '</div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px;">' +
-            '<button id="btn-mayday" class="sk-tab active" style="padding:4px;font-size:10px;">🔴 MAYDAY (Życie)</button>' +
-            '<button id="btn-pan" class="sk-tab" style="padding:4px;font-size:10px;">🟠 PAN-PAN (Pilne)</button>' +
-          '</div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;">' +
-            '<button id="btn-lang-pl" class="sk-tab active" style="padding:3px;font-size:10px;">🇵🇱 Polski</button>' +
-            '<button id="btn-lang-en" class="sk-tab" style="padding:3px;font-size:10px;">🇬🇧 English (IMO)</button>' +
-          '</div>' +
-          '<div id="vhf-script" style="background:#0d1017;border:1px solid #2b3340;border-radius:6px;padding:6px;font-family:monospace;font-size:10px;color:#ffffff;line-height:1.4;"></div>' +
-        '</div>' +
-        '<div class="sk-card" style="margin-bottom:0;">' +
-          '<div class="sk-card-hdr"><span>🇵🇱 Ściąga UKF i Telefony Ratunkowe</span></div>' +
-          '<div style="font-size:10px;line-height:1.45;color:#b0b8c4;">' +
-            '• <b style="color:#fff;">Kanał 16 (156.800 MHz):</b> Wywołanie i niebezpieczeństwo<br>' +
-            '• <b style="color:#fff;">VTS Zatoka Gdańska:</b> Kanał 71 (Gdynia/Gdańsk)<br>' +
-            '• <b style="color:#fff;">VTS Świnoujście / Szczecin:</b> Kanał 10 / 12 / 69<br>' +
-            '• <b style="color:#fff;">Kapitanaty / Mariny PL:</b> Kanał 10 lub 12' +
-          '</div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px;">' +
-            '<a href="tel:984" class="sk-btn-pri" style="text-align:center;text-decoration:none;padding:6px 4px;font-size:10px;">📞 SAR 984 (Woda)</a>' +
-            '<a href="tel:+48601100100" class="sk-btn-sec" style="text-align:center;text-decoration:none;padding:6px 4px;font-size:10px;">📞 MRCK Gdynia</a>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    let mode = 'MAYDAY', lang = 'PL';
+    box.innerHTML = `
+      <style>
+        .orca-mob-wrap{display:flex;flex-direction:column;gap:8px;color:#0f172a;font-variant-numeric:tabular-nums}
+        .orca-mob-banner{background:#dc2626;color:#ffffff;border-radius:12px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+        .orca-mob-banner.idle{background:#0f172a}
+        .orca-mob-clk{font-size:22px;font-weight:900;letter-spacing:.03em;font-family:monospace}
+        .orca-mob-card{background:#ffffff;border:1px solid rgba(15,23,42,.12);border-radius:14px;padding:10px}
+        .orca-mob-grid{display:grid;grid-template-columns:126px 1fr;gap:10px;align-items:center}
+        .orca-mob-dial{width:122px;height:122px;border-radius:50%;border:2px solid #0f172a;background:#f8fafc;position:relative;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center}
+        .orca-mob-arrow{position:absolute;inset:6px;display:flex;align-items:flex-start;justify-content:center;transition:transform .2s ease}
+        .orca-mob-brg{font-size:22px;font-weight:900;color:#0f172a;line-height:1.05}
+        .orca-mob-turn{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:#dcfce7;color:#15803d;margin-top:3px}
+        .orca-mob-dst{font-size:14px;font-weight:800;color:#0284c7;margin-top:2px}
+        .orca-mob-hold{width:100%;height:42px;border-radius:12px;border:1.5px solid #dc2626;background:#fff;color:#dc2626;font-size:12px;font-weight:900;cursor:pointer;position:relative;overflow:hidden}
+        .orca-mob-hold-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(220,38,38,.16);transition:width .08s linear}
+      </style>
+
+      <div class="orca-mob-wrap">
+        <div style="display:flex;gap:4px;">
+          <button id="tb-mob" class="sk-tab active" style="flex:1;">🆘 MOB / Kompas</button>
+          <button id="tb-mayday" class="sk-tab" style="flex:1;">📻 Karta UKF</button>
+        </div>
+
+        <div id="pane-mob">
+          <div id="mob-banner" class="orca-mob-banner ${mobStartPt ? '' : 'idle'}">
+            <div>
+              <div style="font-size:10px;font-weight:800;opacity:.9;">${mobStartPt ? 'SOS · MOB AKTYWNY' : 'TRYB GOTOWOŚCI'}</div>
+              <div style="font-size:14px;font-weight:900;">${mobStartPt ? 'POWRÓT DO PUNKTU' : 'ZAZNACZ MOB'}</div>
+            </div>
+            <div id="mob-clk" class="orca-mob-clk">00:00</div>
+          </div>
+
+          <button id="mob-trigger" class="sk-btn-pri" style="width:100%;padding:11px;font-size:13px;border-radius:12px;margin:7px 0;">
+            🆘 ZAZNACZ POZYCJĘ MOB TERAZ
+          </button>
+
+          <div id="mob-readout" class="orca-mob-card" style="display:${mobStartPt ? 'block' : 'none'};margin-bottom:7px;">
+            <div class="orca-mob-grid">
+              <div class="orca-mob-dial">
+                <div id="mob-arrow" class="orca-mob-arrow">
+                  <svg width="22" height="26" viewBox="0 0 24 28"><path d="M12 1L22 25L12 19L2 25Z" fill="#dc2626" stroke="#fff" stroke-width="1.4"/></svg>
+                </div>
+                <div id="mob-brg" class="orca-mob-brg">---°</div>
+                <div id="mob-turn" class="orca-mob-turn">0°</div>
+                <div id="mob-dst" class="orca-mob-dst">-- m</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <button id="mob-quick-vhf" class="sk-btn-sec" style="padding:8px;font-weight:800;">📻 Karta UKF (MAYDAY)</button>
+                <div id="mob-vhf-preview" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 8px;font-size:10px;line-height:1.35;color:#334155;"></div>
+                <div id="mob-pos-txt" style="font-size:10px;color:#64748b;font-family:monospace;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="orca-mob-card" style="margin-bottom:7px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <div><span class="sk-lbl">Dryf (kt)</span><input id="mob-dspd" type="number" step="0.1" value="${driftSpd}" class="sk-inp"></div>
+              <div><span class="sk-lbl">Kierunek dryfu (°)</span><input id="mob-ddir" type="number" min="0" max="360" value="${driftDir}" class="sk-inp"></div>
+            </div>
+          </div>
+
+          <button id="mob-clr" type="button" class="orca-mob-hold">
+            <span id="mob-hold-fill" class="orca-mob-hold-fill"></span>
+            <span style="position:relative;z-index:1;">✕ ZAKOŃCZ MOB (przytrzymaj 2 s)</span>
+          </button>
+        </div>
+
+        <div id="pane-mayday" style="display:none;">
+          <div class="sk-card">
+            <div class="sk-card-hdr"><span>📻 Generator wezwania (Kanał 16)</span></div>
+            <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:4px;margin-bottom:5px;">
+              <div><span class="sk-lbl">Nazwa jachtu</span><input id="vhf-name" class="sk-inp" placeholder="np. S/Y POLARIS" value="${savedName}"></div>
+              <div><span class="sk-lbl">Znak / MMSI</span><input id="vhf-mmsi" class="sk-inp" placeholder="np. 261001234" value="${savedMmsi}"></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:5px;">
+              <button id="btn-mayday" class="sk-tab active" style="padding:5px;font-size:10px;">🔴 MAYDAY (Życie)</button>
+              <button id="btn-pan" class="sk-tab" style="padding:5px;font-size:10px;">🟠 PAN-PAN (Pilne)</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;">
+              <button id="btn-lang-pl" class="sk-tab active" style="padding:4px;font-size:10px;">🇵🇱 Polski</button>
+              <button id="btn-lang-en" class="sk-tab" style="padding:4px;font-size:10px;">🇬🇧 English (IMO)</button>
+            </div>
+            <div id="vhf-script" style="background:#0f172a;border-radius:8px;padding:8px;font-family:monospace;font-size:10.5px;color:#ffffff;line-height:1.45;"></div>
+          </div>
+
+          <div class="sk-card" style="margin-bottom:0;">
+            <div class="sk-card-hdr"><span>🇵🇱 Ściąga UKF i Telefony Ratunkowe</span></div>
+            <div style="font-size:10px;line-height:1.45;color:#475569;">
+              • <b style="color:#0f172a;">Kanał 16 (156.800 MHz):</b> Wywołanie i niebezpieczeństwo<br>
+              • <b style="color:#0f172a;">VTS Zatoka Gdańska:</b> Kanał 71 (Gdynia/Gdańsk)<br>
+              • <b style="color:#0f172a;">VTS Świnoujście / Szczecin:</b> Kanał 10 / 12 / 69
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px;">
+              <a href="tel:984" class="sk-btn-pri" style="text-align:center;text-decoration:none;padding:6px 4px;font-size:10px;">📞 SAR 984 (Woda)</a>
+              <a href="tel:+48601100100" class="sk-btn-sec" style="text-align:center;text-decoration:none;padding:6px 4px;font-size:10px;">📞 MRCK Gdynia</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
     const scriptEl = box.querySelector('#vhf-script');
+    const previewEl = box.querySelector('#mob-vhf-preview');
+
+    const switchTab = (vhf) => {
+      box.querySelector('#tb-mob').classList.toggle('active', !vhf);
+      box.querySelector('#tb-mayday').classList.toggle('active', vhf);
+      box.querySelector('#pane-mob').style.display = vhf ? 'none' : 'block';
+      box.querySelector('#pane-mayday').style.display = vhf ? 'block' : 'none';
+      if (vhf) updateScript();
+    };
+
     const updateScript = () => {
       const nm = (box.querySelector('#vhf-name').value.trim() || '[NAZWA / VESSEL]').toUpperCase();
       const mm = (box.querySelector('#vhf-mmsi').value.trim() || '[MMSI / CALLSIGN]').toUpperCase();
@@ -2536,33 +2625,22 @@ mod.onClose = (mapa) => {
       const posStr = fmtDM(p[1], p[0]);
 
       if (lang === 'PL') {
-        if (mode === 'MAYDAY') {
-          scriptEl.innerHTML = 'MAYDAY, MAYDAY, MAYDAY.<br>TU JACHT <b>' + nm + '</b>, ZNAK <b>' + mm + '</b>.<br>MAYDAY <b>' + nm + '</b>.<br>POZYCJA: <b style="color:#51cf66;">' + posStr + '</b>.<br>' + (mobStartPt ? 'CZŁOWIEK ZA BURTĄ (MOB).<br>' : 'TONIEMY / POŻAR / ZAGROŻENIE ŻYCIA.<br>') + 'POTRZEBUJĘ NATYCHMIASTOWEJ POMOCY.<br>ODBIÓR.';
-        } else {
-          scriptEl.innerHTML = 'PAN-PAN, PAN-PAN, PAN-PAN.<br>WSZYSTKIE STACJE (3x).<br>TU JACHT <b>' + nm + '</b>, ZNAK <b>' + mm + '</b>.<br>POZYCJA: <b style="color:#fcc419;">' + posStr + '</b>.<br>AWARIA SILNIKA / STERU. PROSZĘ O ASYSTĘ.<br>ODBIÓR.';
-        }
+        scriptEl.innerHTML = mode === 'MAYDAY'
+          ? `MAYDAY, MAYDAY, MAYDAY.<br>TU JACHT <b>${nm}</b>, ZNAK <b>${mm}</b>.<br>POZYCJA: <b style="color:#4ade80;">${posStr}</b>.<br>${mobStartPt ? 'CZŁOWIEK ZA BURTĄ (MOB).' : 'ZAGROŻENIE ŻYCIA.'}<br>ODBIÓR.`
+          : `PAN-PAN, PAN-PAN, PAN-PAN.<br>TU JACHT <b>${nm}</b>, ZNAK <b>${mm}</b>.<br>POZYCJA: <b style="color:#facc15;">${posStr}</b>.<br>AWARIA / ASYSTA. ODBIÓR.`;
       } else {
-        if (mode === 'MAYDAY') {
-          scriptEl.innerHTML = 'MAYDAY, MAYDAY, MAYDAY.<br>THIS IS <b>' + nm + '</b>, CALLSIGN / MMSI <b>' + mm + '</b>.<br>MAYDAY <b>' + nm + '</b>.<br>POSITION: <b style="color:#51cf66;">' + posStr + '</b>.<br>' + (mobStartPt ? 'PERSON OVERBOARD (MOB).<br>' : 'SINKING / FIRE / GRAVE AND IMMINENT DANGER.<br>') + 'REQUIRE IMMEDIATE ASSISTANCE.<br>OVER.';
-        } else {
-          scriptEl.innerHTML = 'PAN-PAN, PAN-PAN, PAN-PAN.<br>ALL STATIONS (3x).<br>THIS IS <b>' + nm + '</b>, CALLSIGN / MMSI <b>' + mm + '</b>.<br>POSITION: <b style="color:#fcc419;">' + posStr + '</b>.<br>ENGINE / STEERING FAILURE. REQUIRE ASSISTANCE.<br>OVER.';
-        }
+        scriptEl.innerHTML = mode === 'MAYDAY'
+          ? `MAYDAY, MAYDAY, MAYDAY.<br>THIS IS <b>${nm}</b>, MMSI <b>${mm}</b>.<br>POSITION: <b style="color:#4ade80;">${posStr}</b>.<br>${mobStartPt ? 'PERSON OVERBOARD (MOB).' : 'DISTRESS.'}<br>OVER.`
+          : `PAN-PAN, PAN-PAN, PAN-PAN.<br>THIS IS <b>${nm}</b>, MMSI <b>${mm}</b>.<br>POSITION: <b style="color:#facc15;">${posStr}</b>.<br>ASSISTANCE REQUIRED. OVER.`;
+      }
+      if (previewEl) {
+        previewEl.innerHTML = `<b>MAYDAY</b> · ${nm}<br>${posStr}`;
       }
     };
 
-    box.querySelector('#tb-mob').onclick = () => {
-      box.querySelector('#tb-mob').classList.add('active');
-      box.querySelector('#tb-mayday').classList.remove('active');
-      box.querySelector('#pane-mob').style.display = 'block';
-      box.querySelector('#pane-mayday').style.display = 'none';
-    };
-    box.querySelector('#tb-mayday').onclick = () => {
-      box.querySelector('#tb-mayday').classList.add('active');
-      box.querySelector('#tb-mob').classList.remove('active');
-      box.querySelector('#pane-mayday').style.display = 'block';
-      box.querySelector('#pane-mob').style.display = 'none';
-      updateScript();
-    };
+    box.querySelector('#tb-mob').onclick = () => switchTab(false);
+    box.querySelector('#tb-mayday').onclick = () => switchTab(true);
+    box.querySelector('#mob-quick-vhf').onclick = () => switchTab(true);
     box.querySelector('#btn-mayday').onclick = () => { mode = 'MAYDAY'; box.querySelector('#btn-mayday').classList.add('active'); box.querySelector('#btn-pan').classList.remove('active'); updateScript(); };
     box.querySelector('#btn-pan').onclick = () => { mode = 'PAN'; box.querySelector('#btn-pan').classList.add('active'); box.querySelector('#btn-mayday').classList.remove('active'); updateScript(); };
     box.querySelector('#btn-lang-pl').onclick = () => { lang = 'PL'; box.querySelector('#btn-lang-pl').classList.add('active'); box.querySelector('#btn-lang-en').classList.remove('active'); updateScript(); };
@@ -2580,10 +2658,17 @@ mod.onClose = (mapa) => {
       const refBoat = boatPos || curRef;
       const vec = navVec(refBoat, curDatum);
       const meters = Math.round(vec.dist * 1852);
+      const hdg = typeof boatHdg === 'number' && !Number.isNaN(boatHdg) ? boatHdg : vec.brg;
+      const rel = ((vec.brg - hdg + 540) % 360) - 180;
+
       box.querySelector('#mob-readout').style.display = 'block';
       box.querySelector('#mob-brg').textContent = String(vec.brg).padStart(3, '0') + '°';
       box.querySelector('#mob-dst').textContent = meters < 1000 ? meters + ' m' : vec.dist.toFixed(2) + ' NM';
-      box.querySelector('#mob-pos-txt').textContent = 'Start MOB: ' + fmtDM(mobStartPt[1], mobStartPt[0]);
+      box.querySelector('#mob-arrow').style.transform = `rotate(${Math.round(rel)}deg)`;
+      const turnEl = box.querySelector('#mob-turn');
+      if (Math.abs(rel) < 8) turnEl.textContent = 'NA KURSIE';
+      else turnEl.textContent = rel > 0 ? `+${Math.round(rel)}° W PRAWO` : `${Math.round(rel)}° W LEWO`;
+      box.querySelector('#mob-pos-txt').textContent = 'MOB: ' + fmtDM(mobStartPt[1], mobStartPt[0]);
     }
 
     ['#mob-dspd', '#mob-ddir'].forEach(s => box.querySelector(s).addEventListener('input', refreshMobCalc));
@@ -2591,6 +2676,7 @@ mod.onClose = (mapa) => {
     if (navigator.geolocation) {
       mobWatch = navigator.geolocation.watchPosition(p => {
         boatPos = [p.coords.longitude, p.coords.latitude];
+        if (typeof p.coords.heading === 'number' && !Number.isNaN(p.coords.heading)) boatHdg = p.coords.heading;
         curRef = boatPos;
         refreshMobCalc();
         updateScript();
@@ -2601,10 +2687,14 @@ mod.onClose = (mapa) => {
       const startMobAt = async (pt) => {
         mobStartPt = pt;
         mobTs = Date.now();
+        setMobActiveFlag(true);
+        logMobEvent(pt);
+        await requestWakeLock();
         await autoFetchDrift(pt[1], pt[0]);
         box.querySelector('#mob-dspd').value = driftSpd;
         box.querySelector('#mob-ddir').value = driftDir;
-        if (mapa) mapa.flyTo({ center: pt, zoom: 16 });
+        box.querySelector('#mob-banner').classList.remove('idle');
+        if (mapa) mapa.flyTo({ center: pt, zoom: 15 });
         if (mobTimer) clearInterval(mobTimer);
         mobTimer = setInterval(() => {
           const sec = Math.floor((Date.now() - mobTs) / 1000);
@@ -2625,13 +2715,35 @@ mod.onClose = (mapa) => {
       } else startMobAt(curRef);
     };
 
-    box.querySelector('#mob-clr').onclick = () => {
-      mobStartPt = null;
-      if (mobTimer) { clearInterval(mobTimer); mobTimer = null; }
-      box.querySelector('#mob-clk').textContent = '00:00';
-      box.querySelector('#mob-readout').style.display = 'none';
-      clearMobMap(mapa);
+    const clrBtn = box.querySelector('#mob-clr');
+    const fillEl = box.querySelector('#mob-hold-fill');
+    const cancelHold = () => {
+      if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
+      fillEl.style.width = '0%';
     };
+    const startHold = () => {
+      if (!mobStartPt) return;
+      cancelHold();
+      const t0 = Date.now();
+      holdTimer = setInterval(() => {
+        const pct = Math.min(100, ((Date.now() - t0) / 2000) * 100);
+        fillEl.style.width = pct + '%';
+        if (pct >= 100) {
+          cancelHold();
+          mobStartPt = null;
+          setMobActiveFlag(false);
+          releaseWakeLock();
+          if (mobTimer) { clearInterval(mobTimer); mobTimer = null; }
+          box.querySelector('#mob-banner').classList.add('idle');
+          box.querySelector('#mob-clk').textContent = '00:00';
+          box.querySelector('#mob-readout').style.display = 'none';
+          clearMobMap(mapa);
+          updateScript();
+        }
+      }, 60);
+    };
+    clrBtn.addEventListener('pointerdown', startHold);
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => clrBtn.addEventListener(ev, cancelHold));
 
     updateScript();
     if (mobStartPt) refreshMobCalc();
