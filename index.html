@@ -862,27 +862,45 @@ for (let i = 0; i < n; i += 2) {
           }
           baseIdx = Math.min(baseIdx + Number(offsetHours || 0), times.length - 1);
 
-          const steps = [
-            { label: "Teraz", h: 0 },
-            { label: "+6h", h: 6 },
-            { label: "+12h", h: 12 },
-            { label: "+24h", h: 24 },
-            { label: "+48h", h: 48 }
-          ];
+       const slotHours = [0, 6, 12, 18];
+          const nowDate = new Date(times[baseIdx]);
+          const upcomingSlots = [];
+
+          for (let dOff = 0; dOff <= 3 && upcomingSlots.length < 5; dOff++) {
+            for (const hr of slotHours) {
+              const dt = new Date(nowDate);
+              dt.setDate(dt.getDate() + dOff);
+              dt.setHours(hr, 0, 0, 0);
+              if (dt.getTime() < nowDate.getTime()) continue;
+
+              let bestIdx = baseIdx;
+              let bestDiff = Infinity;
+              for (let i = baseIdx; i < times.length; i++) {
+                const diff = Math.abs(new Date(times[i]).getTime() - dt.getTime());
+                if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+              }
+
+              const dayLabel = dOff === 0 ? "" : (dOff === 1 ? "Jutro " : `+${dOff}d `);
+              upcomingSlots.push({
+                label: `${dayLabel}${String(hr).padStart(2, "0")}:00`,
+                idx: bestIdx
+              });
+              if (upcomingSlots.length >= 5) break;
+            }
+          }
 
           const grid = box.querySelector("#wx48-grid");
-          grid.innerHTML = steps.map((s, idxTile) => {
-            const idx = Math.min(baseIdx + s.h, times.length - 1);
-            const code = w.hourly.weather_code?.[idx];
-            const temp = w.hourly.temperature_2m?.[idx];
+          grid.innerHTML = upcomingSlots.map((slot, idxTile) => {
+            const code = w.hourly.weather_code?.[slot.idx];
+            const temp = w.hourly.temperature_2m?.[slot.idx];
             return `
               <div class="wx48-col ${idxTile === 0 ? "active" : ""}">
-                <div class="wx48-time">${s.label}</div>
+                <div class="wx48-time">${slot.label}</div>
                 <div class="wx48-ico">${wxCodeToIcon(code)}</div>
                 <div class="wx48-temp">${temp != null ? Math.round(temp) + "°" : "–"}</div>
               </div>
             `;
-          }).join("");
+          }).join("");   
 
           const sliceEnd = Math.min(baseIdx + 49, times.length);
           const sliceTimes = times.slice(baseIdx, sliceEnd);
