@@ -2366,7 +2366,7 @@ closeBtn.onclick = () => {
     draw();
   };
 })();
-// === MODUŁ 8: MOB + MAYDAY + ŚCIĄGA UKF ===
+// === MODUŁ 8: MOB + ZNOS (CZAS + WIATR) + MAYDAY + ŚCIĄGA UKF ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'mob-mayday');
   if (!mod) return;
@@ -2387,8 +2387,12 @@ closeBtn.onclick = () => {
   let mobActive = false;
   let mobCoords = null;
   let mobStartedAt = null;
+  let windKn = 12;
+  let windDirDeg = 0; // kierunek SKĄD wieje wiatr
   let mobMarker = null;
+  let driftMarker = null;
   let watchId = null;
+  let tickTimer = null;
   let holdTimer = null;
 
   function toRad(d) { return (d * Math.PI) / 180; }
@@ -2406,6 +2410,13 @@ closeBtn.onclick = () => {
     return { dist, brg };
   }
 
+  function movePointNm(coords, bearingDeg, distNm) {
+    const brg = toRad(bearingDeg);
+    const dLat = (distNm * Math.cos(brg)) / 60;
+    const dLon = (distNm * Math.sin(brg)) / (60 * Math.cos(toRad(coords[1])));
+    return [coords[0] + dLon, coords[1] + dLat];
+  }
+
   function fmtCoord(c) {
     if (!c) return 'brak GPS';
     const latD = c[1] >= 0 ? 'N' : 'S';
@@ -2413,8 +2424,34 @@ closeBtn.onclick = () => {
     return `${Math.abs(c[1]).toFixed(4)}°${latD}, ${Math.abs(c[0]).toFixed(4)}°${lonD}`;
   }
 
-  function clearMobMarker() {
+  function clearMapOverlays(mapa) {
     if (mobMarker) { mobMarker.remove(); mobMarker = null; }
+    if (driftMarker) { driftMarker.remove(); driftMarker = null; }
+    if (!mapa) return;
+    if (mapa.getLayer('sk-mob-drift-line')) mapa.removeLayer('sk-mob-drift-line');
+    if (mapa.getSource('sk-mob-drift-src')) mapa.removeSource('sk-mob-drift-src');
+  }
+
+  function drawDriftLine(mapa, origin, target) {
+    if (!mapa || !origin || !target) return;
+    const fc = {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: [origin, target] }
+      }]
+    };
+    if (mapa.getSource('sk-mob-drift-src')) {
+      mapa.getSource('sk-mob-drift-src').setData(fc);
+    } else {
+      mapa.addSource('sk-mob-drift-src', { type: 'geojson', data: fc });
+      mapa.addLayer({
+        id: 'sk-mob-drift-line',
+        type: 'line',
+        source: 'sk-mob-drift-src',
+        paint: { 'line-color': '#ff922b', 'line-width': 2.5, 'line-dasharray': [3, 2] }
+      });
+    }
   }
 
   function stopWatch() {
@@ -2422,6 +2459,27 @@ closeBtn.onclick = () => {
       navigator.geolocation.clearWatch(watchId);
       watchId = null;
     }
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+
+  async function fetchWindForPoint(coords) {
+    const fc = window.__orcaActiveRoute && window.__orcaActiveRoute.forecast;
+    if (fc && fc.w && fc.w.hourly && Array.isArray(fc.w.hourly.wind_speed_10m)) {
+      const h = new Date().getHours();
+      const ws = fc.w.hourly.wind_speed_10m[h];
+      const wd = fc.w.hourly.wind_direction_10m && fc.w.hourly.wind_direction_10m[h];
+      if (typeof ws === 'number') windKn = Math.max(0, Math.round(ws));
+      if (typeof wd === 'number') windDirDeg = Math.round(wd);
+      return;
+    }
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${coords[1].toFixed(4)}&longitude=${coords[0].toFixed(4)}&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn`;
+      const res = await fetch(url).then(r => r.json());
+      if (res && res.current) {
+        if (typeof res.current.wind_speed_10m === 'number') windKn = Math.max(0, Math.round(res.current.wind_speed_10m));
+        if (typeof res.current.wind_direction_10m === 'number') windDirDeg = Math.round(res.current.wind_direction_10m);
+      }
+    } catch (_) {}
   }
 
   mod.onClose = () => {
@@ -2461,6 +2519,15 @@ closeBtn.onclick = () => {
       </div>
 
       <div class="sk-card">
+        <div class="sk-card-hdr"><span>ZNOS (CZAS + WIATR)</span><span id="mob-elapsed" style="font-size:10px;color:#fca5a5;">00:00</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
+          <div><span class="sk-lbl">Wiatr (kt)</span><input id="mob-wind-kn" type="number" min="0" max="100" value="${windKn}" class="sk-inp"></div>
+          <div><span class="sk-lbl">Wiatr z (°)</span><input id="mob-wind-dir" type="number" min="0" max="359" value="${windDirDeg}" class="sk-inp"></div>
+        </div>
+        <div id="mob-drift-info" style="font-size:10px;color:#ffd43b;">Brak aktywnego MOB</div>
+      </div>
+
+      <div class="sk-card">
         <div class="sk-card-hdr"><span>ŚCIĄGA UKF (VHF)</span></div>
         ${VHF_CHEAT.map(v => `<div style="display:flex;justify-content:space-between;gap:6px;padding:2px 0;border-bottom:1px solid #242b38;font-size:10px;"><b style="color:#fca5a5;white-space:nowrap;">${v.ch}</b><span style="text-align:right;">${v.role}</span></div>`).join('')}
       </div>
@@ -2477,23 +2544,73 @@ closeBtn.onclick = () => {
     const txtArea = box.querySelector('#mob-mayday-txt');
     const needle = box.querySelector('#mob-needle');
     const distEl = box.querySelector('#mob-dist');
+    const elapsedEl = box.querySelector('#mob-elapsed');
+    const windKnInp = box.querySelector('#mob-wind-kn');
+    const windDirInp = box.querySelector('#mob-wind-dir');
+    const driftInfoEl = box.querySelector('#mob-drift-info');
+
+    let lastBoatCoords = null;
+
+    function getDriftState() {
+      if (!mobActive || !mobCoords || !mobStartedAt) {
+        return { driftNm: 0, driftToDeg: 0, driftCoords: null, elapsedMin: 0 };
+      }
+      const wKn = Math.max(0, parseFloat(windKnInp.value) || 0);
+      const wFrom = ((parseFloat(windDirInp.value) || 0) % 360 + 360) % 360;
+      const driftToDeg = (wFrom + 180) % 360;
+      const elapsedHr = Math.max(0, (Date.now() - mobStartedAt) / 3600000);
+      // Uproszczony dryf wiatrowy człowieka za burtą: ~3% prędkości wiatru
+      const driftSpeedKt = wKn * 0.03;
+      const driftNm = driftSpeedKt * elapsedHr;
+      const driftCoords = movePointNm(mobCoords, driftToDeg, driftNm);
+      return { driftNm, driftToDeg, driftCoords, elapsedMin: Math.floor((Date.now() - mobStartedAt) / 60000) };
+    }
 
     function updateMaydayText() {
       const posStr = fmtCoord(mobCoords);
       const tStr = mobStartedAt ? new Date(mobStartedAt).toTimeString().slice(0, 5) : new Date().toTimeString().slice(0, 5);
+      const { driftNm, driftToDeg, driftCoords } = getDriftState();
+      const driftLine = mobActive && driftCoords
+        ? `Dryf: ${driftNm.toFixed(2)} NM w ${Math.round(driftToDeg)}° -> ${fmtCoord(driftCoords)}\n`
+        : '';
       txtArea.value =
         `MAYDAY, MAYDAY, MAYDAY\n` +
         `Tu ${boatName}, ${boatName}, ${boatName}\n` +
         `Pozycja: ${posStr} (czas ${tStr})\n` +
+        driftLine +
         `Człowiek za burtą (MOB), załoga: ${crewCount}\n` +
         `Wymagana natychmiastowa pomoc. Odbiór.`;
     }
 
     function updateTracking(currentCoords) {
-      if (!mobActive || !mobCoords || !currentCoords) return;
-      const { dist, brg } = calcBearingNm(currentCoords, mobCoords);
-      needle.setAttribute('transform', `rotate(${Math.round(brg)} 50 50)`);
-      distEl.textContent = `${dist.toFixed(2)} NM · ${Math.round(brg)}°`;
+      if (!mobActive || !mobCoords) return;
+      if (currentCoords) lastBoatCoords = currentCoords;
+
+      const { driftNm, driftToDeg, driftCoords, elapsedMin } = getDriftState();
+      const mm = String(elapsedMin % 60).padStart(2, '0');
+      const hh = String(Math.floor(elapsedMin / 60)).padStart(2, '0');
+      elapsedEl.textContent = `${hh}:${mm}`;
+
+      driftInfoEl.textContent =
+        `Znos: ${driftNm.toFixed(2)} NM (${Math.round(driftNm * 1852)} m) · kier. ${Math.round(driftToDeg)}°`;
+
+      if (mapa && driftCoords) {
+        if (!driftMarker) {
+          const del = document.createElement('div');
+          del.style.cssText = 'width:12px;height:12px;border-radius:50%;background:#ff922b;border:2px solid #fff;box-shadow:0 0 8px #ff922b;';
+          driftMarker = new maplibregl.Marker({ element: del }).setLngLat(driftCoords).addTo(mapa);
+        } else {
+          driftMarker.setLngLat(driftCoords);
+        }
+        drawDriftLine(mapa, mobCoords, driftCoords);
+      }
+
+      if (lastBoatCoords && driftCoords) {
+        const { dist, brg } = calcBearingNm(lastBoatCoords, driftCoords);
+        needle.setAttribute('transform', `rotate(${Math.round(brg)} 50 50)`);
+        distEl.textContent = `${dist.toFixed(2)} NM · ${Math.round(brg)}°`;
+      }
+      updateMaydayText();
     }
 
     function syncMainBtn() {
@@ -2510,20 +2627,27 @@ closeBtn.onclick = () => {
 
     function activateMob() {
       const fallback = mapa ? [mapa.getCenter().lng, mapa.getCenter().lat] : [18.65, 54.55];
-      const applyCoords = (coords) => {
+      const applyCoords = async (coords) => {
         mobActive = true;
         mobCoords = coords;
         mobStartedAt = Date.now();
-        clearMobMarker();
+        clearMapOverlays(mapa);
+        await fetchWindForPoint(coords);
+        windKnInp.value = String(windKn);
+        windDirInp.value = String(windDirDeg);
+
         if (mapa) {
           const el = document.createElement('div');
           el.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#f03e3e;border:3px solid #fff;box-shadow:0 0 12px #f03e3e;';
           mobMarker = new maplibregl.Marker({ element: el }).setLngLat(coords).addTo(mapa);
           mapa.easeTo({ center: coords, duration: 500 });
         }
+
         syncMainBtn();
-        updateMaydayText();
+        updateTracking(lastBoatCoords || coords);
+
         stopWatch();
+        tickTimer = setInterval(() => updateTracking(lastBoatCoords), 5000);
         if (navigator.geolocation) {
           watchId = navigator.geolocation.watchPosition(
             (p) => updateTracking([p.coords.longitude, p.coords.latitude]),
@@ -2548,10 +2672,13 @@ closeBtn.onclick = () => {
       mobActive = false;
       mobCoords = null;
       mobStartedAt = null;
+      lastBoatCoords = null;
       stopWatch();
-      clearMobMarker();
+      clearMapOverlays(mapa);
       needle.setAttribute('transform', 'rotate(0 50 50)');
       distEl.textContent = '– NM · –°';
+      elapsedEl.textContent = '00:00';
+      driftInfoEl.textContent = 'Brak aktywnego MOB';
       syncMainBtn();
       updateMaydayText();
     }
@@ -2578,11 +2705,14 @@ closeBtn.onclick = () => {
     mainBtn.addEventListener('pointerleave', cancelHold);
     mainBtn.addEventListener('pointercancel', cancelHold);
 
+    windKnInp.addEventListener('input', () => updateTracking(lastBoatCoords));
+    windDirInp.addEventListener('input', () => updateTracking(lastBoatCoords));
+
     box.querySelector('#mob-copy').onclick = () => {
       navigator.clipboard?.writeText(txtArea.value);
     };
 
     syncMainBtn();
-    updateMaydayText();
+    updateTracking(lastBoatCoords);
   };
 })();
