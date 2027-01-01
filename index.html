@@ -240,6 +240,7 @@
       let liveSog = "0.0", liveCog = "---", liveHdg = null, hasAbsCompass = false, compassStarted = false;
       let daneStatkow = { type: "FeatureCollection", features: [] };
       let lastDrawnKurs = null;
+      let gpsWatchId = null;
 
       window.__recActive = false;
       window.__recTrack = [];
@@ -251,6 +252,7 @@
       let recUnderwayMs = 0, recHoldMs = 0, recMaxSog = 0, recSogSum = 0, recSogCount = 0, recDistanceNm = 0;
       let recWeatherStart = null;
       let logEventMarkers = [], logPointPopup = null;
+      let activeDisplayedTrip = null;
 
       function toRad(d) { return (d * Math.PI) / 180; }
       function haversineNm(a, b) {
@@ -265,20 +267,77 @@
         const abs = Math.abs(deg);
         const d = Math.floor(abs);
         const m = ((abs - d) * 60).toFixed(2);
-        return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`; }  map = new maplibregl.Map({ container: "map", style: STYLE_LIBERTY, center: [18.60, 54.55], zoom: 10 });  document.addEventListener("click", (ev) => { const pop = document.getElementById("layers-pop"); const fab = document.getElementById("fab-layers"); if (pop && pop.classList.contains("open") && !pop.contains(ev.target) && !fab.contains(ev.target)) { pop.classList.remove("open"); } });  const KOLORY = [ ["Zbiornikowiec", "#e03131"], ["Towarowy", "#1c7ed6"], ["Pasazerski", "#2f9e44"], ["Rybacki", "#f08c00"], ["Holownik", "#7048e8"], ["Zaglowka", "#0ca678"], ["Jacht", "#0ca678"], ["Wojskowy", "#495057"], ["Flota Cieni", "#fcc419"] ]; const wyrazenieKoloru = ["match", ["coalesce", ["get", "typ"], ""]]; KOLORY.forEach(([typ, kolor]) => wyrazenieKoloru.push(typ, kolor)); wyrazenieKoloru.push("#868e96"); const predkosc = ["coalesce", ["get", "predkosc"], 0];  function narysujStrzalke() { const r = 64, c = document.createElement("canvas"); c.width = r; c.height = r; const ctx = c.getContext("2d"); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(32, 4); ctx.lineTo(54, 58); ctx.lineTo(32, 46); ctx.lineTo(10, 58); ctx.closePath(); ctx.fill(); return ctx.getImageData(0, 0, r, r); }  window.pokazPopupStatku = function(p, pozycja) { if (!pozycja) return; const box = document.createElement("div"); box.style.cssText = "font-size:12px;line-height:1.4;color:#0f172a;"; const title = document.createElement("div"); title.style.cssText = "font-weight:800;font-size:14px;color:#0066ff;margin-bottom:3px;"; title.textContent = p.nazwa \vert{}\vert{} "Statek AIS"; const meta = document.createElement("div"); meta.textContent = `MMSI: ${p.mmsi || "—"} · ${p.typ \vert{}\vert{} "—"}`; const nav = document.createElement("div"); nav.textContent = `SOG / COG: ${p.predkosc != null ? p.predkosc + " kt" : "—"} / ${p.kurs != null ? Math.round(p.kurs) + "°" : "—"}`; box.append(title, meta, nav); if (p.cel) { const dest = document.createElement("div"); dest.textContent = `Cel: ${p.cel}`;
+        return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`;
+      }
+
+      map = new maplibregl.Map({
+        container: "map",
+        style: STYLE_LIBERTY,
+        center: [18.60, 54.55],
+        zoom: 10
+      });
+
+      document.addEventListener("click", (ev) => {
+        const pop = document.getElementById("layers-pop");
+        const fab = document.getElementById("fab-layers");
+        if (pop && pop.classList.contains("open") && !pop.contains(ev.target) && fab && !fab.contains(ev.target)) {
+          pop.classList.remove("open");
+        }
+      });
+
+      const KOLORY = [
+        ["Zbiornikowiec", "#e03131"], ["Towarowy", "#1c7ed6"], ["Pasazerski", "#2f9e44"],
+        ["Rybacki", "#f08c00"], ["Holownik", "#7048e8"], ["Zaglowka", "#0ca678"],
+        ["Jacht", "#0ca678"], ["Wojskowy", "#495057"], ["Flota Cieni", "#fcc419"]
+      ];
+      const wyrazenieKoloru = ["match", ["coalesce", ["get", "typ"], ""]];
+      KOLORY.forEach(([typ, kolor]) => wyrazenieKoloru.push(typ, kolor));
+      wyrazenieKoloru.push("#868e96");
+      const predkosc = ["coalesce", ["get", "predkosc"], 0];
+
+      function narysujStrzalke() {
+        const r = 64, c = document.createElement("canvas");
+        c.width = r; c.height = r;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(32, 4); ctx.lineTo(54, 58); ctx.lineTo(32, 46); ctx.lineTo(10, 58);
+        ctx.closePath();
+        ctx.fill();
+        return ctx.getImageData(0, 0, r, r);
+      }
+
+      window.pokazPopupStatku = function(p, pozycja) {
+        if (!pozycja || !p) return;
+        const box = document.createElement("div");
+        box.style.cssText = "font-size:12px;line-height:1.4;color:#0f172a;";
+        const title = document.createElement("div");
+        title.style.cssText = "font-weight:800;font-size:14px;color:#0066ff;margin-bottom:3px;";
+        title.textContent = p.nazwa || "Statek AIS";
+        const meta = document.createElement("div");
+        meta.textContent = `MMSI: ${p.mmsi || "—"} · ${p.typ || "—"}`;
+        const nav = document.createElement("div");
+        nav.textContent = `SOG / COG: ${p.predkosc != null ? p.predkosc + " kt" : "—"} / ${p.kurs != null ? Math.round(p.kurs) + "°" : "—"}`;
+        box.append(title, meta, nav);
+        if (p.cel) {
+          const dest = document.createElement("div");
+          dest.textContent = `Cel: ${p.cel}`;
           box.appendChild(dest);
         }
         new maplibregl.Popup({ maxWidth: "240px" }).setLngLat(pozycja).setDOMContent(box).addTo(map);
       };
 
       async function odswiezStatki() {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
         try {
-          const r = await fetch(MAPA1_BASE + "/statki.geojson?t=" + Date.now());
+          const r = await fetch(MAPA1_BASE + "/statki.geojson?t=" + Date.now(), { signal: ctrl.signal });
           if (!r.ok) return;
           daneStatkow = await r.json();
           const src = map.getSource("statki");
           if (src) src.setData(daneStatkow);
         } catch (_) {}
+        finally { clearTimeout(timer); }
       }
 
       function dodajWarstwyMorskieIStatki() {
@@ -296,7 +355,12 @@
           map.addLayer({
             id: "statki-postoj", type: "circle", source: "statki",
             filter: ["any", ["<=", predkosc, 0.5], [">=", predkosc, 100]],
-            paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 4.5, 12, 6.5], "circle-color": wyrazenieKoloru, "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff" }
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 4.5, 12, 6.5],
+              "circle-color": wyrazenieKoloru,
+              "circle-stroke-width": 1.2,
+              "circle-stroke-color": "#ffffff"
+            }
           });
         }
         if (!map.getLayer("statki-ruch")) {
@@ -307,33 +371,44 @@
               "icon-image": "strzalka",
               "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.2, 8, 0.28, 12, 0.42],
               "icon-rotate": ["case", ["<", ["coalesce", ["get", "kurs"], 360], 360], ["get", "kurs"], 0],
-              "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true
+              "icon-rotation-alignment": "map",
+              "icon-allow-overlap": true,
+              "icon-ignore-placement": true
             },
             paint: { "icon-color": wyrazenieKoloru, "icon-halo-color": "#ffffff", "icon-halo-width": 0.8 }
           });
         }
+        const vis = aisVisible ? "visible" : "none";
+        ["statki-postoj", "statki-ruch"].forEach(id => {
+          if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+        });
         lastDrawnKurs = null;
         aktualizujMojaLodz();
         if (window.__orcaActiveRoute) window.drawActiveRouteOnMap(window.__orcaActiveRoute);
+        if (activeDisplayedTrip) window.drawLogbookTrack(activeDisplayedTrip, { fit: false });
       }
 
       map.on("style.load", dodajWarstwyMorskieIStatki);
 
       map.on("load", () => {
         ["statki-postoj", "statki-ruch"].forEach((id) => {
-          map.on("click", id, (ev) => window.pokazPopupStatku(ev.features[0].properties, ev.lngLat));
-          map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
-          map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
+          map.on("click", id, (ev) => {
+            const feat = ev.features && ev.features[0];
+            if (feat) window.pokazPopupStatku(feat.properties, ev.lngLat);
+          });
+          map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
+          map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
         });
         map.on("click", (ev) => {
-          const hits = map.queryRenderedFeatures(ev.point, { layers: ["statki-postoj", "statki-ruch"].filter(id => map.getLayer(id)) });
+          const layers = ["statki-postoj", "statki-ruch"].filter(id => map.getLayer(id));
+          const hits = layers.length ? map.queryRenderedFeatures(ev.point, { layers }) : [];
           if (hits && hits.length) return;
           window.dispatchEvent(new CustomEvent("nawiplex:map-click", { detail: { lngLat: ev.lngLat } }));
         });
         odswiezStatki();
         setInterval(odswiezStatki, 120000);
         setTimeout(() => {
-          if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") window.BALTYK_API.setStrefy(true);
+          if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") window.BALTYK_API.setStrefy(bhmwVisible);
         }, 1200);
       });
 
@@ -380,15 +455,27 @@
 
       function aktualizujMojaLodz() {
         if (!map || !map.isStyleLoaded()) return;
-        const kurs = (typeof liveHdg === "number" && !Number.isNaN(liveHdg)) ? Math.round(liveHdg) : (liveCog !== "---" ? Math.round(parseFloat(liveCog)) : 0);
-        const geo = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: userCoords }, properties: { kurs } }] };
+        const kurs = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? Math.round(liveHdg)
+          : (liveCog !== "---" ? Math.round(parseFloat(liveCog)) : 0);
+        const geo = {
+          type: "FeatureCollection",
+          features: [{ type: "Feature", geometry: { type: "Point", coordinates: userCoords }, properties: { kurs } }]
+        };
         const src = map.getSource("moja-lodz");
         if (!src) {
           if (!map.hasImage("strzalka")) map.addImage("strzalka", narysujStrzalke(), { sdf: true });
           map.addSource("moja-lodz", { type: "geojson", data: geo });
           map.addLayer({
             id: "moja-lodz-ikona", type: "symbol", source: "moja-lodz",
-            layout: { "icon-image": "strzalka", "icon-size": 0.45, "icon-rotate": kurs, "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+            layout: {
+              "icon-image": "strzalka",
+              "icon-size": 0.45,
+              "icon-rotate": kurs,
+              "icon-rotation-alignment": "map",
+              "icon-allow-overlap": true,
+              "icon-ignore-placement": true
+            },
             paint: { "icon-color": "#0066ff", "icon-halo-color": "#ffffff", "icon-halo-width": 1.8 }
           });
           lastDrawnKurs = kurs;
@@ -413,20 +500,101 @@
       }
 
       function applyCourseToHud() {
-        const val = (typeof liveHdg === "number" && !Number.isNaN(liveHdg)) ? String(Math.round(liveHdg)).padStart(3, "0") : liveCog;
+        const val = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? String(Math.round(liveHdg)).padStart(3, "0")
+          : liveCog;
         const hudCog = document.getElementById("hud-cog");
-        if (hudCog) hudCog.textContent = `${val}°`; aktualizujMojaLodz(); window.dispatchEvent(new CustomEvent("nawiplex:telemetry", { detail: { coords: userCoords, sog: liveSog, cog: liveCog, hdg: liveHdg, fmtLat: formatCoord(userCoords[1], true), fmtLon: formatCoord(userCoords[0], false) } })); }  function handleCompassOrientation(ev) { let heading = null; if (typeof ev.webkitCompassHeading === "number" && !Number.isNaN(ev.webkitCompassHeading)) heading = ev.webkitCompassHeading; else if (ev.type === "deviceorientationabsolute" && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) { hasAbsCompass = true; heading = (360 - ev.alpha + getScreenAngle()) \% 360; } else if (!hasAbsCompass && ev.absolute === true && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) heading = (360 - ev.alpha + getScreenAngle()) \% 360; if (heading === null) return; liveHdg = ((heading \% 360) + 360) \% 360; applyCourseToHud(); }  async function enablePhoneCompass() { if (compassStarted) return; try { if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") { const res = await DeviceOrientationEvent.requestPermission(); if (res !== "granted") return; } compassStarted = true; window.addEventListener("deviceorientationabsolute", handleCompassOrientation, true); window.addEventListener("deviceorientation", handleCompassOrientation, true); } catch (_) {} }  if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission !== "function") enablePhoneCompass(); document.addEventListener("pointerdown", function onceCompass() { enablePhoneCompass(); document.removeEventListener("pointerdown", onceCompass); }, { passive: true });  window.publishOrcaPos = function(lng, lat, accuracy, heading, speed) { const pos = { coords: { longitude: Number(lng), latitude: Number(lat), accuracy: accuracy ?? 15, heading: heading ?? null, speed: speed ?? null }, timestamp: Date.now() }; window.__orcaLastPos = pos; userCoords = [pos.coords.longitude, pos.coords.latitude]; window.dispatchEvent(new CustomEvent("orca:pos", { detail: pos })); applyCourseToHud(); };  if ("geolocation" in navigator) { navigator.geolocation.watchPosition(pos => { const { latitude, longitude, accuracy, speed, heading } = pos.coords; userCoords = [longitude, latitude]; window.publishOrcaPos(longitude, latitude, accuracy, heading, speed); liveSog = speed != null ? (speed * 1.94384).toFixed(1) : "0.0"; liveCog = heading != null ? String(Math.round(heading)).padStart(3, "0") : "---"; document.getElementById("hud-sog").textContent = `${liveSog} kt`;
-          applyCourseToHud();
-          recordTrackPoint(longitude, latitude, speed != null ? speed * 1.94384 : 0, heading);
-        }, null, { enableHighAccuracy: true });
+        if (hudCog) hudCog.textContent = `${val}°`;
+        aktualizujMojaLodz();
+        window.dispatchEvent(new CustomEvent("nawiplex:telemetry", {
+          detail: {
+            coords: userCoords, sog: liveSog, cog: liveCog, hdg: liveHdg,
+            fmtLat: formatCoord(userCoords[1], true), fmtLon: formatCoord(userCoords[0], false)
+          }
+        }));
+      }
+
+      function handleCompassOrientation(ev) {
+        let heading = null;
+        if (typeof ev.webkitCompassHeading === "number" && !Number.isNaN(ev.webkitCompassHeading)) {
+          heading = ev.webkitCompassHeading;
+        } else if (ev.type === "deviceorientationabsolute" && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
+          hasAbsCompass = true;
+          heading = (360 - ev.alpha + getScreenAngle()) % 360;
+        } else if (!hasAbsCompass && ev.absolute === true && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
+          heading = (360 - ev.alpha + getScreenAngle()) % 360;
+        }
+        if (heading === null) return;
+        liveHdg = ((heading % 360) + 360) % 360;
+        applyCourseToHud();
+      }
+
+      async function enablePhoneCompass() {
+        if (compassStarted) return;
+        try {
+          if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== "granted") return;
+          }
+          compassStarted = true;
+          window.addEventListener("deviceorientationabsolute", handleCompassOrientation, true);
+          window.addEventListener("deviceorientation", handleCompassOrientation, true);
+        } catch (_) {}
+      }
+
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission !== "function") {
+        enablePhoneCompass();
+      }
+      document.addEventListener("pointerdown", function onceCompass() {
+        enablePhoneCompass();
+        document.removeEventListener("pointerdown", onceCompass);
+      }, { passive: true });
+
+      window.publishOrcaPos = function(lng, lat, accuracy, heading, speed) {
+        const pos = {
+          coords: {
+            longitude: Number(lng),
+            latitude: Number(lat),
+            accuracy: accuracy ?? 15,
+            heading: heading ?? null,
+            speed: speed ?? null
+          },
+          timestamp: Date.now()
+        };
+        window.__orcaLastPos = pos;
+        userCoords = [pos.coords.longitude, pos.coords.latitude];
+        window.dispatchEvent(new CustomEvent("orca:pos", { detail: pos }));
+        applyCourseToHud();
+      };
+
+      if ("geolocation" in navigator) {
+        gpsWatchId = navigator.geolocation.watchPosition(
+          pos => {
+            const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+            userCoords = [longitude, latitude];
+            window.publishOrcaPos(longitude, latitude, accuracy, heading, speed);
+            const sogKt = speed != null ? speed * 1.94384 : 0;
+            liveSog = speed != null ? sogKt.toFixed(1) : "0.0";
+            liveCog = (heading != null && !Number.isNaN(heading)) ? String(Math.round(heading)).padStart(3, "0") : "---";
+            const hudSog = document.getElementById("hud-sog");
+            if (hudSog) hudSog.textContent = `${liveSog} kt`;
+            applyCourseToHud();
+            recordTrackPoint(longitude, latitude, sogKt, heading);
+          },
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+        );
       }
 
       async function fetchWeatherAt(lng, lat) {
         const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
         const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 7000);
         try {
           const [wRes, mRes] = await Promise.all([
-            fetch(`${apiW}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wind_speed_10m,temperature_2m&wind_speed_unit=kn`), fetch(`${apiM}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wave_height`)
+            fetch(`${apiW}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wind_speed_10m,temperature_2m&wind_speed_unit=kn`, { signal: ctrl.signal }),
+            fetch(`${apiM}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wave_height`, { signal: ctrl.signal })
           ]);
           const w = await wRes.json(), m = await mRes.json();
           return {
@@ -434,12 +602,19 @@
             temp: w?.current?.temperature_2m != null ? Math.round(w.current.temperature_2m) : null,
             wave: m?.current?.wave_height != null ? Number(m.current.wave_height.toFixed(1)) : null
           };
-        } catch (_) { return null; }
+        } catch (_) {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
       }
 
       function syncRecButtonUI() {
         const btn = document.getElementById("tab-rec"), lbl = document.getElementById("tab-rec-lbl");
-        if (btn) { btn.classList.toggle("rec-running", Boolean(window.__recActive)); btn.classList.toggle("active", Boolean(window.__recActive)); }
+        if (btn) {
+          btn.classList.toggle("rec-running", Boolean(window.__recActive));
+          btn.classList.toggle("active", Boolean(window.__recActive));
+        }
         if (lbl) lbl.textContent = window.__recActive ? "REC ●" : "REC";
       }
 
@@ -452,13 +627,25 @@
           else recUnderwayMs += dt;
         }
         recLastTickMs = now;
-        if (recLastPoint) { const d = haversineNm(recLastPoint, pt); if (d >= 0.001 && d < 5) recDistanceNm += d; }
+        if (recLastPoint) {
+          const d = haversineNm(recLastPoint, pt);
+          if (d >= 0.001 && d < 5) recDistanceNm += d;
+        }
         recLastPoint = pt;
         const sogNum = Number(sogKt);
-        if (!Number.isNaN(sogNum) && sogNum >= 0) { if (sogNum > recMaxSog) recMaxSog = sogNum; recSogSum += sogNum; recSogCount += 1; }
+        if (!Number.isNaN(sogNum) && sogNum >= 0) {
+          if (sogNum > recMaxSog) recMaxSog = sogNum;
+          recSogSum += sogNum;
+          recSogCount += 1;
+        }
         if (now - recLastPush >= 2000 || window.__recTrack.length === 0) {
           recLastPush = now;
-          window.__recTrack.push({ lon: pt[0], lat: pt[1], t: new Date(now).toISOString(), sog: Number.isNaN(sogNum) ? 0 : Number(sogNum.toFixed(1)), cog: cogDeg ?? null });
+          window.__recTrack.push({
+            lon: pt[0], lat: pt[1],
+            t: new Date(now).toISOString(),
+            sog: Number.isNaN(sogNum) ? 0 : Number(sogNum.toFixed(1)),
+            cog: cogDeg ?? null
+          });
           if (!window.__recLastWxAt || now - window.__recLastWxAt >= 900000) {
             window.__recLastWxAt = now;
             const lastPt = window.__recTrack[window.__recTrack.length - 1];
@@ -472,11 +659,18 @@
         const now = Date.now(), dt = recLastTickMs != null ? Math.max(0, now - recLastTickMs) : 0;
         const onHold = Boolean(window.__anchorWatchActive || window.__mobActive);
         return {
-          id: "__LIVE__", isLive: true, name: "Rejs " + new Date(recStartTime || now).toLocaleDateString("pl-PL"),
+          id: "__LIVE__", isLive: true,
+          name: "Rejs " + new Date(recStartTime || now).toLocaleDateString("pl-PL"),
           startIso: new Date(recStartTime || now).toISOString(), endIso: null,
-          distanceNm: Number(recDistanceNm.toFixed(2)), underwayMs: recUnderwayMs + (onHold ? 0 : dt), holdMs: recHoldMs + (onHold ? dt : 0),
-          maxSog: Number(recMaxSog.toFixed(1)), avgSog: recSogCount ? Number((recSogSum / recSogCount).toFixed(1)) : 0,
-          points: window.__recTrack.slice(), events: window.__recEvents.slice(), weatherStart: recWeatherStart, weatherEnd: null
+          distanceNm: Number(recDistanceNm.toFixed(2)),
+          underwayMs: recUnderwayMs + (onHold ? 0 : dt),
+          holdMs: recHoldMs + (onHold ? dt : 0),
+          maxSog: Number(recMaxSog.toFixed(1)),
+          avgSog: recSogCount ? Number((recSogSum / recSogCount).toFixed(1)) : 0,
+          points: window.__recTrack.slice(),
+          events: window.__recEvents.slice(),
+          weatherStart: recWeatherStart,
+          weatherEnd: null
         };
       };
 
@@ -488,16 +682,22 @@
       };
 
       window.clearLogbookMapTrack = function() {
-        logEventMarkers.forEach(m => m.remove()); logEventMarkers = [];
+        activeDisplayedTrip = null;
+        logEventMarkers.forEach(m => m.remove());
+        logEventMarkers = [];
         if (logPointPopup) { logPointPopup.remove(); logPointPopup = null; }
         if (!map) return;
         if (map.getLayer("logbook-track-line")) map.removeLayer("logbook-track-line");
         if (map.getSource("logbook-track-src")) map.removeSource("logbook-track-src");
       };
 
-      window.drawLogbookTrack = function(trip) {
-        if (!map || !trip || !Array.isArray(trip.points) || trip.points.length < 2) return;
-        window.clearLogbookMapTrack();
+      window.drawLogbookTrack = function(trip, opts) {
+        if (!map || !map.isStyleLoaded() || !trip || !Array.isArray(trip.points) || trip.points.length < 2) return;
+        const shouldFit = !(opts && opts.fit === false);
+        activeDisplayedTrip = trip;
+        logEventMarkers.forEach(m => m.remove());
+        logEventMarkers = [];
+        if (logPointPopup) { logPointPopup.remove(); logPointPopup = null; }
         const coords = trip.points.map(p => [Number(p.lon), Number(p.lat)]);
         const geo = { type: "Feature", geometry: { type: "LineString", coordinates: coords } };
         if (map.getSource("logbook-track-src")) map.getSource("logbook-track-src").setData(geo);
@@ -505,9 +705,11 @@
           map.addSource("logbook-track-src", { type: "geojson", data: geo });
           map.addLayer({ id: "logbook-track-line", type: "line", source: "logbook-track-src", paint: { "line-color": "#0066ff", "line-width": 3.5 } });
         }
-        const bounds = new maplibregl.LngLatBounds();
-        coords.forEach(c => bounds.extend(c));
-        map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+        if (shouldFit) {
+          const bounds = new maplibregl.LngLatBounds();
+          coords.forEach(c => bounds.extend(c));
+          map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+        }
         (trip.events || []).forEach(ev => {
           const el = document.createElement("div");
           el.style.cssText = "background:#dc2626;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 6px;font-size:10px;font-weight:800;";
@@ -570,7 +772,14 @@
       window.startNavigationWithRec = async function(route) {
         if (route && Array.isArray(route.wps) && route.wps.length >= 2) {
           const prev = window.__orcaActiveRoute || {};
-          window.__orcaActiveRoute = { ...prev, ...route, wps: route.wps.map(p => [p[0], p[1]]), forecast: route.forecast || prev.forecast || null, sunsetIso: route.sunsetIso || prev.sunsetIso || null, activeLegIdx: route.activeLegIdx || 0, name: route.name || prev.name || "Trasa" };
+          window.__orcaActiveRoute = {
+            ...prev, ...route,
+            wps: route.wps.map(p => [p[0], p[1]]),
+            forecast: route.forecast || prev.forecast || null,
+            sunsetIso: route.sunsetIso || prev.sunsetIso || null,
+            activeLegIdx: route.activeLegIdx || 0,
+            name: route.name || prev.name || "Trasa"
+          };
         }
         window.__navActive = true;
         if (!window.__recActive) await window.toggleRecAndInstruments({ navMode: true });
@@ -579,10 +788,20 @@
         window.dispatchEvent(new CustomEvent("nawiplex:nav-state", { detail: { navActive: true, recActive: Boolean(window.__recActive) } }));
       };
 
+      window.stopGPSWatch = function() {
+        if (gpsWatchId != null && "geolocation" in navigator) {
+          navigator.geolocation.clearWatch(gpsWatchId);
+          gpsWatchId = null;
+        }
+      };
+
       window.NAWI_HOST = {
         getMap: () => map,
         getUserCoords: () => userCoords,
-        getTelemetry: () => ({ coords: userCoords, sog: liveSog, cog: liveCog, hdg: liveHdg, fmtLat: formatCoord(userCoords[1], true), fmtLon: formatCoord(userCoords[0], false) }),
+        getTelemetry: () => ({
+          coords: userCoords, sog: liveSog, cog: liveCog, hdg: liveHdg,
+          fmtLat: formatCoord(userCoords[1], true), fmtLon: formatCoord(userCoords[0], false)
+        }),
         haversineNm
       };
 
