@@ -23,7 +23,7 @@
     { id: 'nav-calc', svg: ICONS.kalk, title: 'Kalkulator Nawigacyjny i Jednostki' },
     { id: 'anchor-watch', svg: ICONS.kotwica, title: 'Alarm Kotwiczny (Anchor Watch)' },
     { id: 'logbook', svg: ICONS.logbook, title: 'Rejestrator REC i Logbook' },
-    { id: 'mob-mayday', svg: ICONS.mayday, title: 'MOB + MAYDAY / PAN-PAN + UKF' }
+  { id: 'mob-mayday', svg: ICONS.mayday, title: 'MOB' }
   ];
 
   const st = document.createElement('style');
@@ -2366,378 +2366,223 @@ closeBtn.onclick = () => {
     draw();
   };
 })();
-// === MODUŁ 8: MOB PRO + MAYDAY / PAN-PAN (PL/EN) + ŚCIĄGA UKF ===
+// === MODUŁ 8: MOB + MAYDAY + ŚCIĄGA UKF ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'mob-mayday');
   if (!mod) return;
 
-  const toRad = d => (d * Math.PI) / 180;
-  const toDeg = r => (r * 180) / Math.PI;
+  const SAR_PHONES = [
+    { label: 'SAR Morski (Gdynia)', tel: '+48586205551', disp: '+48 58 620 55 51' },
+    { label: 'Numer alarmowy SAR', tel: '984', disp: '984' },
+    { label: 'Ratownictwo ogólne', tel: '112', disp: '112' }
+  ];
 
-  function navVec(p1, p2) {
+  const VHF_CHEAT = [
+    { ch: 'CH 16', role: 'Wzywanie i niebezpieczeństwo (MAYDAY / PAN-PAN)' },
+    { ch: 'CH 70', role: 'DSC — cyfrowe wywołanie selektywne (nie do głosu)' },
+    { ch: 'CH 06', role: 'Łączność między statkami / akcja SAR' },
+    { ch: 'CH 12 / 14', role: 'Łączność portowa / VTS (wg lokalnego akwenu)' }
+  ];
+
+  let mobActive = false;
+  let mobCoords = null;
+  let mobStartedAt = null;
+  let mobMarker = null;
+  let watchId = null;
+  let holdTimer = null;
+
+  function toRad(d) { return (d * Math.PI) / 180; }
+  function toDeg(r) { return (r * 180) / Math.PI; }
+
+  function calcBearingNm(from, to) {
     const R = 3440.065;
-    const dLat = toRad(p2[1] - p1[1]), dLon = toRad(p2[0] - p1[0]);
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(p1[1])) * Math.cos(toRad(p2[1])) * Math.sin(dLon / 2) ** 2;
+    const dLat = toRad(to[1] - from[1]);
+    const dLon = toRad(to[0] - from[0]);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(from[1])) * Math.cos(toRad(to[1])) * Math.sin(dLon / 2) ** 2;
     const dist = 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    const y = Math.sin(dLon) * Math.cos(toRad(p2[1]));
-    const x = Math.cos(toRad(p1[1])) * Math.sin(toRad(p2[1])) - Math.sin(toRad(p1[1])) * Math.cos(toRad(p2[1])) * Math.cos(dLon);
-    return { dist, brg: (Math.round(toDeg(Math.atan2(y, x))) + 360) % 360 };
+    const y = Math.sin(dLon) * Math.cos(toRad(to[1]));
+    const x = Math.cos(toRad(from[1])) * Math.sin(toRad(to[1])) - Math.sin(toRad(from[1])) * Math.cos(toRad(to[1])) * Math.cos(dLon);
+    const brg = (toDeg(Math.atan2(y, x)) + 360) % 360;
+    return { dist, brg };
   }
 
-  function movePt(pt, brgDeg, distNm) {
-    const a = toRad(brgDeg);
-    return [
-      pt[0] + (distNm * Math.sin(a)) / (60 * Math.cos(toRad(pt[1]))),
-      pt[1] + (distNm * Math.cos(a)) / 60
-    ];
+  function fmtCoord(c) {
+    if (!c) return 'brak GPS';
+    const latD = c[1] >= 0 ? 'N' : 'S';
+    const lonD = c[0] >= 0 ? 'E' : 'W';
+    return `${Math.abs(c[1]).toFixed(4)}°${latD}, ${Math.abs(c[0]).toFixed(4)}°${lonD}`;
   }
 
-  function fmtDM(lat, lon) {
-    const f = (v, p, n) => {
-      const a = Math.abs(v), d = Math.floor(a), m = ((a - d) * 60).toFixed(3).padStart(6, '0');
-      return String(d).padStart(p === 'E' ? 3 : 2, '0') + '° ' + m + "' " + (v >= 0 ? p : n);
-    };
-    return f(lat, 'N', 'S') + ', ' + f(lon, 'E', 'W');
-  }
-
-  let mobStartPt = null, mobTs = 0, mobTimer = null, mobWatch = null;
-  let boatPos = null, boatHdg = null, driftSpd = 0.4, driftDir = 90;
-  let mobMarker = null, datumMarker = null, wakeLock = null;
-
-  function setMobActiveFlag(active) {
-    window.__mobActive = Boolean(active);
-  }
-
-  function clearMobMap(mapa) {
+  function clearMobMarker() {
     if (mobMarker) { mobMarker.remove(); mobMarker = null; }
-    if (datumMarker) { datumMarker.remove(); datumMarker = null; }
-    if (!mapa) return;
-    ['sk-mob-ret', 'sk-mob-drift'].forEach(l => { if (mapa.getLayer(l)) mapa.removeLayer(l); });
-    if (mapa.getSource('sk-mob-src')) mapa.removeSource('sk-mob-src');
   }
 
-  function updateMobMap(mapa, curDatum) {
-    if (!mapa || !mobStartPt) return;
-    if (!mobMarker) {
-      const el = document.createElement('div');
-      el.style.cssText = 'background:#dc2626;border:2px solid #fff;color:#fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font:800 9px sans-serif;box-shadow:0 0 0 5px rgba(220,38,38,0.28);';
-      el.textContent = 'MOB';
-      mobMarker = new maplibregl.Marker({ element: el }).setLngLat(mobStartPt).addTo(mapa);
-    } else mobMarker.setLngLat(mobStartPt);
-
-    if (!datumMarker) {
-      const del = document.createElement('div');
-      del.style.cssText = 'background:#ea580c;border:2px solid #fff;border-radius:50%;width:14px;height:14px;box-shadow:0 0 8px rgba(234,88,12,0.8);';
-      datumMarker = new maplibregl.Marker({ element: del }).setLngLat(curDatum).addTo(mapa);
-    } else datumMarker.setLngLat(curDatum);
-
-    const features = [
-      { type: 'Feature', properties: { k: 'd' }, geometry: { type: 'LineString', coordinates: [mobStartPt, curDatum] } }
-    ];
-    if (boatPos) {
-      features.push({ type: 'Feature', properties: { k: 'r' }, geometry: { type: 'LineString', coordinates: [boatPos, curDatum] } });
-    }
-    const fc = { type: 'FeatureCollection', features };
-    if (mapa.getSource('sk-mob-src')) mapa.getSource('sk-mob-src').setData(fc);
-    else {
-      mapa.addSource('sk-mob-src', { type: 'geojson', data: fc });
-      mapa.addLayer({ id: 'sk-mob-drift', type: 'line', source: 'sk-mob-src', filter: ['==', 'k', 'd'], paint: { 'line-color': '#ea580c', 'line-width': 2.2, 'line-dasharray': [2, 2] } });
-      mapa.addLayer({ id: 'sk-mob-ret', type: 'line', source: 'sk-mob-src', filter: ['==', 'k', 'r'], paint: { 'line-color': '#0284c7', 'line-width': 3.5 } });
-    }
-  }
-
-  async function autoFetchDrift(lat, lon) {
-    try {
-      const u = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) + '&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn';
-      const w = await fetch(u).then(r => r.json());
-      if (w.current && w.current.wind_speed_10m != null) {
-        driftSpd = +(w.current.wind_speed_10m * 0.03).toFixed(2);
-        driftDir = (Math.round(w.current.wind_direction_10m) + 180) % 360;
-      }
-    } catch (e) {}
-  }
-
-  function logMobEvent(pt) {
-    if (!window.__recActive || !Array.isArray(window.__recEvents)) return;
-    window.__recEvents.push({
-      type: 'MOB',
-      text: 'Aktywacja MOB / Człowiek za burtą',
-      lon: pt[0],
-      lat: pt[1],
-      t: new Date().toISOString()
-    });
-    window.dispatchEvent(new CustomEvent('nawiplex:logbook-updated'));
-  }
-
-  async function requestWakeLock() {
-    try {
-      if ('wakeLock' in navigator && !wakeLock) {
-        wakeLock = await navigator.wakeLock.request('screen');
-      }
-    } catch (e) {}
-  }
-
-  function releaseWakeLock() {
-    if (wakeLock) {
-      wakeLock.release().catch(() => {});
-      wakeLock = null;
+  function stopWatch() {
+    if (watchId !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
     }
   }
 
   mod.onClose = () => {
-    if (mobTimer) { clearInterval(mobTimer); mobTimer = null; }
-    if (mobWatch !== null) { navigator.geolocation.clearWatch(mobWatch); mobWatch = null; }
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
   };
 
   mod.render = (box, mapa) => {
-    const savedName = localStorage.getItem('sk_vhf_name') || '';
-    const savedMmsi = localStorage.getItem('sk_vhf_mmsi') || '';
-    const c = mapa ? mapa.getCenter() : { lat: 54.52, lng: 18.55 };
-    let curRef = [c.lng, c.lat];
-    let mode = 'MAYDAY', lang = 'PL', holdTimer = null;
+    const boatName = (localStorage.getItem('sk_fp_boat') || 'JEDNOSTKA').toUpperCase();
+    const crewCount = localStorage.getItem('sk_fp_crew') || '2';
 
     box.innerHTML = `
-      <style>
-        .orca-mob-wrap{display:flex;flex-direction:column;gap:8px;color:#0f172a;font-variant-numeric:tabular-nums}
-        .orca-mob-banner{background:#dc2626;color:#ffffff;border-radius:12px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-        .orca-mob-banner.idle{background:#0f172a}
-        .orca-mob-clk{font-size:22px;font-weight:900;letter-spacing:.03em;font-family:monospace}
-        .orca-mob-card{background:#ffffff;border:1px solid rgba(15,23,42,.12);border-radius:14px;padding:10px}
-        .orca-mob-grid{display:grid;grid-template-columns:126px 1fr;gap:10px;align-items:center}
-        .orca-mob-dial{width:122px;height:122px;border-radius:50%;border:2px solid #0f172a;background:#f8fafc;position:relative;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center}
-        .orca-mob-arrow{position:absolute;inset:6px;display:flex;align-items:flex-start;justify-content:center;transition:transform .2s ease}
-        .orca-mob-brg{font-size:22px;font-weight:900;color:#0f172a;line-height:1.05}
-        .orca-mob-turn{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:#dcfce7;color:#15803d;margin-top:3px}
-        .orca-mob-dst{font-size:14px;font-weight:800;color:#0284c7;margin-top:2px}
-        .orca-mob-hold{width:100%;height:42px;border-radius:12px;border:1.5px solid #dc2626;background:#fff;color:#dc2626;font-size:12px;font-weight:900;cursor:pointer;position:relative;overflow:hidden}
-        .orca-mob-hold-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(220,38,38,.16);transition:width .08s linear}
-      </style>
+      <button id="mob-main-btn" type="button" style="width:100%;padding:12px 10px;border-radius:8px;border:2px solid #ff6b6b;background:#c92a2a;color:#fff;font-size:13px;font-weight:800;letter-spacing:0.6px;cursor:pointer;margin-bottom:8px;user-select:none;">
+        ZAZNACZ MOB
+      </button>
 
-      <div class="orca-mob-wrap">
-        <div style="display:flex;gap:4px;">
-          <button id="tb-mob" class="sk-tab active" style="flex:1;">🆘 MOB / Kompas</button>
-          <button id="tb-mayday" class="sk-tab" style="flex:1;">📻 Karta UKF</button>
+      <div style="display:grid;grid-template-columns:108px 1fr;gap:6px;margin-bottom:8px;">
+        <div class="sk-card" style="margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;">
+          <svg id="mob-compass" viewBox="0 0 100 100" width="84" height="84">
+            <circle cx="50" cy="50" r="45" fill="#14171f" stroke="#384354" stroke-width="2"/>
+            <text x="50" y="16" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="700">N</text>
+            <text x="50" y="92" text-anchor="middle" fill="#b0b8c4" font-size="9">S</text>
+            <text x="90" y="53" text-anchor="middle" fill="#b0b8c4" font-size="9">E</text>
+            <text x="11" y="53" text-anchor="middle" fill="#b0b8c4" font-size="9">W</text>
+            <g id="mob-needle" transform="rotate(0 50 50)">
+              <polygon points="50,14 57,50 43,50" fill="#f03e3e"/>
+              <polygon points="50,86 57,50 43,50" fill="#495057"/>
+              <circle cx="50" cy="50" r="4" fill="#ffffff"/>
+            </g>
+          </svg>
+          <div id="mob-dist" style="font-size:11px;font-weight:700;color:#fca5a5;margin-top:3px;">– NM · –°</div>
         </div>
 
-        <div id="pane-mob">
-          <div id="mob-banner" class="orca-mob-banner ${mobStartPt ? '' : 'idle'}">
-            <div>
-              <div style="font-size:10px;font-weight:800;opacity:.9;">${mobStartPt ? 'SOS · MOB AKTYWNY' : 'TRYB GOTOWOŚCI'}</div>
-              <div style="font-size:14px;font-weight:900;">${mobStartPt ? 'POWRÓT DO PUNKTU' : 'ZAZNACZ MOB'}</div>
-            </div>
-            <div id="mob-clk" class="orca-mob-clk">00:00</div>
-          </div>
-
-          <button id="mob-trigger" class="sk-btn-pri" style="width:100%;padding:11px;font-size:13px;border-radius:12px;margin:7px 0;">
-            🆘 ZAZNACZ POZYCJĘ MOB TERAZ
-          </button>
-
-          <div id="mob-readout" class="orca-mob-card" style="display:${mobStartPt ? 'block' : 'none'};margin-bottom:7px;">
-            <div class="orca-mob-grid">
-              <div class="orca-mob-dial">
-                <div id="mob-arrow" class="orca-mob-arrow">
-                  <svg width="22" height="26" viewBox="0 0 24 28"><path d="M12 1L22 25L12 19L2 25Z" fill="#dc2626" stroke="#fff" stroke-width="1.4"/></svg>
-                </div>
-                <div id="mob-brg" class="orca-mob-brg">---°</div>
-                <div id="mob-turn" class="orca-mob-turn">0°</div>
-                <div id="mob-dst" class="orca-mob-dst">-- m</div>
-              </div>
-              <div style="display:flex;flex-direction:column;gap:6px;">
-                <button id="mob-quick-vhf" class="sk-btn-sec" style="padding:8px;font-weight:800;">📻 Karta UKF (MAYDAY)</button>
-                <div id="mob-vhf-preview" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 8px;font-size:10px;line-height:1.35;color:#334155;"></div>
-                <div id="mob-pos-txt" style="font-size:10px;color:#64748b;font-family:monospace;"></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="orca-mob-card" style="margin-bottom:7px;">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-              <div><span class="sk-lbl">Dryf (kt)</span><input id="mob-dspd" type="number" step="0.1" value="${driftSpd}" class="sk-inp"></div>
-              <div><span class="sk-lbl">Kierunek dryfu (°)</span><input id="mob-ddir" type="number" min="0" max="360" value="${driftDir}" class="sk-inp"></div>
-            </div>
-          </div>
-
-          <button id="mob-clr" type="button" class="orca-mob-hold">
-            <span id="mob-hold-fill" class="orca-mob-hold-fill"></span>
-            <span style="position:relative;z-index:1;">✕ ZAKOŃCZ MOB (przytrzymaj 2 s)</span>
-          </button>
+        <div class="sk-card" style="margin:0;display:flex;flex-direction:column;justify-content:space-between;">
+          <div class="sk-card-hdr"><span>MELDUNEK MAYDAY</span><button id="mob-copy" type="button" class="sk-btn-sec" style="padding:2px 6px;font-size:10px;">Kopiuj</button></div>
+          <textarea id="mob-mayday-txt" rows="5" style="width:100%;box-sizing:border-box;background:#14171f;border:1px solid #2b3340;color:#fff;border-radius:5px;padding:5px;font-size:10px;line-height:1.35;resize:none;"></textarea>
         </div>
+      </div>
 
-        <div id="pane-mayday" style="display:none;">
-          <div class="sk-card">
-            <div class="sk-card-hdr"><span>📻 Generator wezwania (Kanał 16)</span></div>
-            <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:4px;margin-bottom:5px;">
-              <div><span class="sk-lbl">Nazwa jachtu</span><input id="vhf-name" class="sk-inp" placeholder="np. S/Y POLARIS" value="${savedName}"></div>
-              <div><span class="sk-lbl">Znak / MMSI</span><input id="vhf-mmsi" class="sk-inp" placeholder="np. 261001234" value="${savedMmsi}"></div>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:5px;">
-              <button id="btn-mayday" class="sk-tab active" style="padding:5px;font-size:10px;">🔴 MAYDAY (Życie)</button>
-              <button id="btn-pan" class="sk-tab" style="padding:5px;font-size:10px;">🟠 PAN-PAN (Pilne)</button>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;">
-              <button id="btn-lang-pl" class="sk-tab active" style="padding:4px;font-size:10px;">🇵🇱 Polski</button>
-              <button id="btn-lang-en" class="sk-tab" style="padding:4px;font-size:10px;">🇬🇧 English (IMO)</button>
-            </div>
-            <div id="vhf-script" style="background:#0f172a;border-radius:8px;padding:8px;font-family:monospace;font-size:10.5px;color:#ffffff;line-height:1.45;"></div>
-          </div>
+      <div class="sk-card">
+        <div class="sk-card-hdr"><span>ŚCIĄGA UKF (VHF)</span></div>
+        ${VHF_CHEAT.map(v => `<div style="display:flex;justify-content:space-between;gap:6px;padding:2px 0;border-bottom:1px solid #242b38;font-size:10px;"><b style="color:#fca5a5;white-space:nowrap;">${v.ch}</b><span style="text-align:right;">${v.role}</span></div>`).join('')}
+      </div>
 
-          <div class="sk-card" style="margin-bottom:0;">
-            <div class="sk-card-hdr"><span>🇵🇱 Ściąga UKF i Telefony Ratunkowe</span></div>
-            <div style="font-size:10px;line-height:1.45;color:#475569;">
-              • <b style="color:#0f172a;">Kanał 16 (156.800 MHz):</b> Wywołanie i niebezpieczeństwo<br>
-              • <b style="color:#0f172a;">VTS Zatoka Gdańska:</b> Kanał 71 (Gdynia/Gdańsk)<br>
-              • <b style="color:#0f172a;">VTS Świnoujście / Szczecin:</b> Kanał 10 / 12 / 69
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px;">
-              <a href="tel:984" class="sk-btn-pri" style="text-align:center;text-decoration:none;padding:6px 4px;font-size:10px;">📞 SAR 984 (Woda)</a>
-              <a href="tel:+48601100100" class="sk-btn-sec" style="text-align:center;text-decoration:none;padding:6px 4px;font-size:10px;">📞 MRCK Gdynia</a>
-            </div>
-          </div>
+      <div class="sk-card">
+        <div class="sk-card-hdr"><span>TELEFONY RATUNKOWE</span></div>
+        <div style="display:grid;grid-template-columns:1fr;gap:4px;">
+          ${SAR_PHONES.map(p => `<a href="tel:${p.tel}" style="display:flex;justify-content:space-between;align-items:center;background:#14171f;border:1px solid #303947;border-radius:6px;padding:6px 8px;color:#fff;text-decoration:none;font-size:11px;font-weight:600;"><span>${p.label}</span><span style="color:#51cf66;">${p.disp}</span></a>`).join('')}
         </div>
       </div>
     `;
 
-    const scriptEl = box.querySelector('#vhf-script');
-    const previewEl = box.querySelector('#mob-vhf-preview');
+    const mainBtn = box.querySelector('#mob-main-btn');
+    const txtArea = box.querySelector('#mob-mayday-txt');
+    const needle = box.querySelector('#mob-needle');
+    const distEl = box.querySelector('#mob-dist');
 
-    const switchTab = (vhf) => {
-      box.querySelector('#tb-mob').classList.toggle('active', !vhf);
-      box.querySelector('#tb-mayday').classList.toggle('active', vhf);
-      box.querySelector('#pane-mob').style.display = vhf ? 'none' : 'block';
-      box.querySelector('#pane-mayday').style.display = vhf ? 'block' : 'none';
-      if (vhf) updateScript();
-    };
+    function updateMaydayText() {
+      const posStr = fmtCoord(mobCoords);
+      const tStr = mobStartedAt ? new Date(mobStartedAt).toTimeString().slice(0, 5) : new Date().toTimeString().slice(0, 5);
+      txtArea.value =
+        `MAYDAY, MAYDAY, MAYDAY\n` +
+        `Tu ${boatName}, ${boatName}, ${boatName}\n` +
+        `Pozycja: ${posStr} (czas ${tStr})\n` +
+        `Człowiek za burtą (MOB), załoga: ${crewCount}\n` +
+        `Wymagana natychmiastowa pomoc. Odbiór.`;
+    }
 
-    const updateScript = () => {
-      const nm = (box.querySelector('#vhf-name').value.trim() || '[NAZWA / VESSEL]').toUpperCase();
-      const mm = (box.querySelector('#vhf-mmsi').value.trim() || '[MMSI / CALLSIGN]').toUpperCase();
-      localStorage.setItem('sk_vhf_name', box.querySelector('#vhf-name').value.trim());
-      localStorage.setItem('sk_vhf_mmsi', box.querySelector('#vhf-mmsi').value.trim());
-      const p = mobStartPt || boatPos || curRef;
-      const posStr = fmtDM(p[1], p[0]);
+    function updateTracking(currentCoords) {
+      if (!mobActive || !mobCoords || !currentCoords) return;
+      const { dist, brg } = calcBearingNm(currentCoords, mobCoords);
+      needle.setAttribute('transform', `rotate(${Math.round(brg)} 50 50)`);
+      distEl.textContent = `${dist.toFixed(2)} NM · ${Math.round(brg)}°`;
+    }
 
-      if (lang === 'PL') {
-        scriptEl.innerHTML = mode === 'MAYDAY'
-          ? `MAYDAY, MAYDAY, MAYDAY.<br>TU JACHT <b>${nm}</b>, ZNAK <b>${mm}</b>.<br>POZYCJA: <b style="color:#4ade80;">${posStr}</b>.<br>${mobStartPt ? 'CZŁOWIEK ZA BURTĄ (MOB).' : 'ZAGROŻENIE ŻYCIA.'}<br>ODBIÓR.`
-          : `PAN-PAN, PAN-PAN, PAN-PAN.<br>TU JACHT <b>${nm}</b>, ZNAK <b>${mm}</b>.<br>POZYCJA: <b style="color:#facc15;">${posStr}</b>.<br>AWARIA / ASYSTA. ODBIÓR.`;
+    function syncMainBtn() {
+      if (!mobActive) {
+        mainBtn.textContent = 'ZAZNACZ MOB';
+        mainBtn.style.background = '#c92a2a';
+        mainBtn.style.borderColor = '#ff6b6b';
       } else {
-        scriptEl.innerHTML = mode === 'MAYDAY'
-          ? `MAYDAY, MAYDAY, MAYDAY.<br>THIS IS <b>${nm}</b>, MMSI <b>${mm}</b>.<br>POSITION: <b style="color:#4ade80;">${posStr}</b>.<br>${mobStartPt ? 'PERSON OVERBOARD (MOB).' : 'DISTRESS.'}<br>OVER.`
-          : `PAN-PAN, PAN-PAN, PAN-PAN.<br>THIS IS <b>${nm}</b>, MMSI <b>${mm}</b>.<br>POSITION: <b style="color:#facc15;">${posStr}</b>.<br>ASSISTANCE REQUIRED. OVER.`;
+        mainBtn.textContent = 'PRZYTRZYMAJ 2s: ZAKOŃCZ MOB';
+        mainBtn.style.background = '#7f1d1d';
+        mainBtn.style.borderColor = '#fca5a5';
       }
-      if (previewEl) {
-        previewEl.innerHTML = `<b>MAYDAY</b> · ${nm}<br>${posStr}`;
-      }
-    };
-
-    box.querySelector('#tb-mob').onclick = () => switchTab(false);
-    box.querySelector('#tb-mayday').onclick = () => switchTab(true);
-    box.querySelector('#mob-quick-vhf').onclick = () => switchTab(true);
-    box.querySelector('#btn-mayday').onclick = () => { mode = 'MAYDAY'; box.querySelector('#btn-mayday').classList.add('active'); box.querySelector('#btn-pan').classList.remove('active'); updateScript(); };
-    box.querySelector('#btn-pan').onclick = () => { mode = 'PAN'; box.querySelector('#btn-pan').classList.add('active'); box.querySelector('#btn-mayday').classList.remove('active'); updateScript(); };
-    box.querySelector('#btn-lang-pl').onclick = () => { lang = 'PL'; box.querySelector('#btn-lang-pl').classList.add('active'); box.querySelector('#btn-lang-en').classList.remove('active'); updateScript(); };
-    box.querySelector('#btn-lang-en').onclick = () => { lang = 'EN'; box.querySelector('#btn-lang-en').classList.add('active'); box.querySelector('#btn-lang-pl').classList.remove('active'); updateScript(); };
-    ['#vhf-name', '#vhf-mmsi'].forEach(s => box.querySelector(s).addEventListener('input', updateScript));
-
-    function refreshMobCalc() {
-      if (!mobStartPt) return;
-      const elapsedHrs = (Date.now() - mobTs) / 3600000;
-      const spd = Math.max(0, parseFloat(box.querySelector('#mob-dspd').value) || 0);
-      const dir = parseFloat(box.querySelector('#mob-ddir').value) || 0;
-      const curDatum = movePt(mobStartPt, dir, spd * elapsedHrs);
-      updateMobMap(mapa, curDatum);
-
-      const refBoat = boatPos || curRef;
-      const vec = navVec(refBoat, curDatum);
-      const meters = Math.round(vec.dist * 1852);
-      const hdg = typeof boatHdg === 'number' && !Number.isNaN(boatHdg) ? boatHdg : vec.brg;
-      const rel = ((vec.brg - hdg + 540) % 360) - 180;
-
-      box.querySelector('#mob-readout').style.display = 'block';
-      box.querySelector('#mob-brg').textContent = String(vec.brg).padStart(3, '0') + '°';
-      box.querySelector('#mob-dst').textContent = meters < 1000 ? meters + ' m' : vec.dist.toFixed(2) + ' NM';
-      box.querySelector('#mob-arrow').style.transform = `rotate(${Math.round(rel)}deg)`;
-      const turnEl = box.querySelector('#mob-turn');
-      if (Math.abs(rel) < 8) turnEl.textContent = 'NA KURSIE';
-      else turnEl.textContent = rel > 0 ? `+${Math.round(rel)}° W PRAWO` : `${Math.round(rel)}° W LEWO`;
-      box.querySelector('#mob-pos-txt').textContent = 'MOB: ' + fmtDM(mobStartPt[1], mobStartPt[0]);
     }
 
-    ['#mob-dspd', '#mob-ddir'].forEach(s => box.querySelector(s).addEventListener('input', refreshMobCalc));
-
-    if (navigator.geolocation) {
-      mobWatch = navigator.geolocation.watchPosition(p => {
-        boatPos = [p.coords.longitude, p.coords.latitude];
-        if (typeof p.coords.heading === 'number' && !Number.isNaN(p.coords.heading)) boatHdg = p.coords.heading;
-        curRef = boatPos;
-        refreshMobCalc();
-        updateScript();
-      }, null, { enableHighAccuracy: true, maximumAge: 0 });
-    }
-
-    box.querySelector('#mob-trigger').onclick = async () => {
-      const startMobAt = async (pt) => {
-        mobStartPt = pt;
-        mobTs = Date.now();
-        setMobActiveFlag(true);
-        logMobEvent(pt);
-        await requestWakeLock();
-        await autoFetchDrift(pt[1], pt[0]);
-        box.querySelector('#mob-dspd').value = driftSpd;
-        box.querySelector('#mob-ddir').value = driftDir;
-        box.querySelector('#mob-banner').classList.remove('idle');
-        if (mapa) mapa.flyTo({ center: pt, zoom: 15 });
-        if (mobTimer) clearInterval(mobTimer);
-        mobTimer = setInterval(() => {
-          const sec = Math.floor((Date.now() - mobTs) / 1000);
-          box.querySelector('#mob-clk').textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
-          refreshMobCalc();
-        }, 1000);
-        refreshMobCalc();
-        updateScript();
+    function activateMob() {
+      const fallback = mapa ? [mapa.getCenter().lng, mapa.getCenter().lat] : [18.65, 54.55];
+      const applyCoords = (coords) => {
+        mobActive = true;
+        mobCoords = coords;
+        mobStartedAt = Date.now();
+        clearMobMarker();
+        if (mapa) {
+          const el = document.createElement('div');
+          el.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#f03e3e;border:3px solid #fff;box-shadow:0 0 12px #f03e3e;';
+          mobMarker = new maplibregl.Marker({ element: el }).setLngLat(coords).addTo(mapa);
+          mapa.easeTo({ center: coords, duration: 500 });
+        }
+        syncMainBtn();
+        updateMaydayText();
+        stopWatch();
+        if (navigator.geolocation) {
+          watchId = navigator.geolocation.watchPosition(
+            (p) => updateTracking([p.coords.longitude, p.coords.latitude]),
+            () => {},
+            { enableHighAccuracy: true, maximumAge: 2000 }
+          );
+        }
       };
 
-      if (boatPos) startMobAt(boatPos);
-      else if (navigator.geolocation) {
+      if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
-          p => startMobAt([p.coords.longitude, p.coords.latitude]),
-          () => startMobAt(curRef),
+          (p) => applyCoords([p.coords.longitude, p.coords.latitude]),
+          () => applyCoords(fallback),
           { enableHighAccuracy: true, timeout: 4000 }
         );
-      } else startMobAt(curRef);
-    };
+      } else {
+        applyCoords(fallback);
+      }
+    }
 
-    const clrBtn = box.querySelector('#mob-clr');
-    const fillEl = box.querySelector('#mob-hold-fill');
-    const cancelHold = () => {
-      if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
-      fillEl.style.width = '0%';
-    };
+    function deactivateMob() {
+      mobActive = false;
+      mobCoords = null;
+      mobStartedAt = null;
+      stopWatch();
+      clearMobMarker();
+      needle.setAttribute('transform', 'rotate(0 50 50)');
+      distEl.textContent = '– NM · –°';
+      syncMainBtn();
+      updateMaydayText();
+    }
+
     const startHold = () => {
-      if (!mobStartPt) return;
-      cancelHold();
-      const t0 = Date.now();
-      holdTimer = setInterval(() => {
-        const pct = Math.min(100, ((Date.now() - t0) / 2000) * 100);
-        fillEl.style.width = pct + '%';
-        if (pct >= 100) {
-          cancelHold();
-          mobStartPt = null;
-          setMobActiveFlag(false);
-          releaseWakeLock();
-          if (mobTimer) { clearInterval(mobTimer); mobTimer = null; }
-          box.querySelector('#mob-banner').classList.add('idle');
-          box.querySelector('#mob-clk').textContent = '00:00';
-          box.querySelector('#mob-readout').style.display = 'none';
-          clearMobMap(mapa);
-          updateScript();
-        }
-      }, 60);
+      if (!mobActive) return;
+      mainBtn.textContent = 'TRZYMAJ... ZAKOŃCZ MOB';
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        deactivateMob();
+      }, 2000);
     };
-    clrBtn.addEventListener('pointerdown', startHold);
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => clrBtn.addEventListener(ev, cancelHold));
 
-    updateScript();
-    if (mobStartPt) refreshMobCalc();
+    const cancelHold = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      syncMainBtn();
+    };
+
+    mainBtn.addEventListener('click', () => {
+      if (!mobActive) activateMob();
+    });
+    mainBtn.addEventListener('pointerdown', startHold);
+    mainBtn.addEventListener('pointerup', cancelHold);
+    mainBtn.addEventListener('pointerleave', cancelHold);
+    mainBtn.addEventListener('pointercancel', cancelHold);
+
+    box.querySelector('#mob-copy').onclick = () => {
+      navigator.clipboard?.writeText(txtArea.value);
+    };
+
+    syncMainBtn();
+    updateMaydayText();
   };
 })();
