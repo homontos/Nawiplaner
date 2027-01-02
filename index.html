@@ -566,11 +566,12 @@ window.__recActive = false;
       let recWeatherStart = null;
       let logEventMarkers = [];
       let logPointPopup = null;
-      map = new maplibregl.Map({
+map = new maplibregl.Map({
         container: "map",
         style: STYLE_LIBERTY,
         center: [18.60, 54.55],
-        zoom: 10
+        zoom: 10,
+        preserveDrawingBuffer: true
       });
 
       document.addEventListener("click", (ev) => {
@@ -1417,37 +1418,68 @@ function buildCompassTicksSvg() {
         document.removeEventListener("pointerdown", onceCompass);
       }, { passive: true });
 
-     window.__orcaLastPos = window.__orcaLastPos || null;
+window.__orcaLastPos = window.__orcaLastPos || null;
 
       window.publishOrcaPos = function(lng, lat, accuracy, heading, speed) {
-        const pos = {
-          coords: {
-            longitude: Number(lng),
-            latitude: Number(lat),
-            accuracy: accuracy ?? 15,
-            heading: heading ?? null,
-            speed: speed ?? null
-          },
-          timestamp: Date.now()
-        };
-        window.__orcaLastPos = pos;
-        window.dispatchEvent(new CustomEvent("orca:pos", { detail: pos }));
+        return window.GPS_SERVICE
+          ? window.GPS_SERVICE.ingest(lng, lat, accuracy, speed, heading, Date.now())
+          : null;
       };
 
-      if ("geolocation" in navigator) {
-        navigator.geolocation.watchPosition(pos => {
-          const { latitude, longitude, accuracy, speed, heading } = pos.coords;
-          userCoords = [longitude, latitude];
-          window.publishOrcaPos(longitude, latitude, accuracy, heading, speed);
-          liveSog = speed != null ? (speed * 1.94384).toFixed(1) : "0.0";
-          liveCog = heading != null ? String(Math.round(heading)).padStart(3, "0") : "---";
-          document.getElementById("hud-sog").textContent = `${liveSog} kt`;
-          const iSog = document.getElementById("inst-sog");
-          if (iSog) iSog.textContent = liveSog;
-          applyCourseToHud();
-          recordTrackPoint(longitude, latitude, speed != null ? speed * 1.94384 : 0, heading);
-        }, null, { enableHighAccuracy: true });
+      function updateLiveRecLayer() {
+        if (!map || !map.isStyleLoaded()) return;
+        const coords = (window.__recTrack || []).map(p => [Number(p.lon), Number(p.lat)]);
+        if (coords.length < 2) return;
+        const geo = { type: "Feature", geometry: { type: "LineString", coordinates: coords } };
+        if (map.getSource("rec-live-track-src")) {
+          map.getSource("rec-live-track-src").setData(geo);
+        } else {
+          map.addSource("rec-live-track-src", { type: "geojson", data: geo });
+          map.addLayer({
+            id: "rec-live-track-line",
+            type: "line",
+            source: "rec-live-track-src",
+            paint: { "line-color": "#dc2626", "line-width": 3.5, "line-dasharray": [1.5, 1] }
+          });
+        }
       }
+
+      function clearLiveRecLayer() {
+        if (!map) return;
+        if (map.getLayer("rec-live-track-line")) map.removeLayer("rec-live-track-line");
+        if (map.getSource("rec-live-track-src")) map.removeSource("rec-live-track-src");
+      }
+
+      window.captureLogbookMapSnapshot = function(tripId) {
+        try {
+          if (!map) return null;
+          const url = map.getCanvas().toDataURL("image/png");
+          if (!url || url === "data:,") return null;
+          if (tripId) {
+            window.__lastLogSnapshot = window.__lastLogSnapshot || {};
+            window.__lastLogSnapshot[tripId] = url;
+          }
+          return url;
+        } catch (_) {
+          return null;
+        }
+      };
+
+      window.GPS_SERVICE?.startWatch();
+      window.GPS_SERVICE?.subscribe((fix) => {
+        userCoords = [fix.lon, fix.lat];
+        liveSog = fix.sogKt.toFixed(1);
+        liveCog = fix.cog != null ? String(fix.cog).padStart(3, "0") : "---";
+        if (fix.hdg != null) liveHdg = fix.hdg;
+
+        const hudSog = document.getElementById("hud-sog");
+        if (hudSog) hudSog.textContent = `${liveSog} kt`;
+        const iSog = document.getElementById("inst-sog");
+        if (iSog) iSog.textContent = liveSog;
+
+        applyCourseToHud();
+        recordTrackPoint(fix.lon, fix.lat, fix.sogKt, fix.cog);
+      });
       async function updateLiveWx() {
         const c = map.getCenter();
         const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
@@ -1542,13 +1574,14 @@ function buildCompassTicksSvg() {
             cog: cogDeg ?? null
           });
 
-          if (!window.__recLastWxAt || now - window.__recLastWxAt >= 15 * 60 * 1000) {
+if (!window.__recLastWxAt || now - window.__recLastWxAt >= 15 * 60 * 1000) {
             window.__recLastWxAt = now;
             const lastPt = window.__recTrack[window.__recTrack.length - 1];
             fetchWeatherAt(pt[0], pt[1]).then(wx => {
               if (wx && lastPt) lastPt.wx = wx;
             });
           }
+          updateLiveRecLayer();
         }
       }
 
@@ -1696,10 +1729,16 @@ recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
         };
 
         try {
+try {
           const cur = JSON.parse(localStorage.getItem(LOGBOOK_KEY) || "[]");
           cur.unshift(trip);
           localStorage.setItem(LOGBOOK_KEY, JSON.stringify(cur.slice(0, 50)));
         } catch (_) {}
+
+        if (typeof window.captureLogbookMapSnapshot === "function") {
+          window.captureLogbookMapSnapshot(trip.id);
+        }
+        clearLiveRecLayer();
 
 window.__recActive = false;
         recLastTickMs = null;
