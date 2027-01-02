@@ -1,4 +1,85 @@
 (function () {
+  if (window.GPS_SERVICE) return;
+  const listeners = new Set();
+  let watchId = null, lastFix = null, headingDeg = null, compassBound = false;
+  const toRad = d => (d * Math.PI) / 180;
+
+  function distNm(a, b) {
+    const R = 3440.065;
+    const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+  function bearingDeg(a, b) {
+    const dLon = toRad(b.lon - a.lon);
+    const y = Math.sin(dLon) * Math.cos(toRad(b.lat));
+    const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(dLon);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  }
+  function emit(fix) {
+    lastFix = fix;
+    window.__orcaLastPos = {
+      coords: { longitude: fix.lon, latitude: fix.lat, accuracy: fix.accuracy, heading: fix.cog, speed: fix.sogKt != null ? fix.sogKt / 1.94384 : null },
+      timestamp: fix.ts
+    };
+    window.dispatchEvent(new CustomEvent('orca:pos', { detail: window.__orcaLastPos }));
+    listeners.forEach(fn => { try { fn(fix); } catch (_) {} });
+  }
+  function bindCompass() {
+    if (compassBound) return;
+    compassBound = true;
+    const onOri = (ev) => {
+      let h = null;
+      if (typeof ev.webkitCompassHeading === 'number' && !Number.isNaN(ev.webkitCompassHeading)) h = ev.webkitCompassHeading;
+      else if (typeof ev.alpha === 'number' && !Number.isNaN(ev.alpha)) {
+        const scr = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (Number(window.orientation) || 0);
+        h = (360 - ev.alpha + scr) % 360;
+      }
+      if (h !== null) { headingDeg = ((h % 360) + 360) % 360; if (lastFix) emit({ ...lastFix, hdg: headingDeg }); }
+    };
+    window.addEventListener('deviceorientationabsolute', onOri, true);
+    window.addEventListener('deviceorientation', onOri, true);
+  }
+  function normalizeFix(lon, lat, accuracy, rawSpeedMs, rawHeadingDeg, ts = Date.now()) {
+    const prev = lastFix;
+    let sogKt = (typeof rawSpeedMs === 'number' && Number.isFinite(rawSpeedMs) && rawSpeedMs >= 0) ? rawSpeedMs * 1.94384 : null;
+    let cog = (typeof rawHeadingDeg === 'number' && Number.isFinite(rawHeadingDeg) && rawHeadingDeg >= 0) ? ((rawHeadingDeg % 360) + 360) % 360 : null;
+    if (prev && ts > prev.ts) {
+      const dtHours = (ts - prev.ts) / 3600000, dNm = distNm(prev, { lon, lat });
+      if (dNm >= 0.0008 && dNm < 5 && dtHours > 0) {
+        const calcSog = dNm / dtHours;
+        if (sogKt == null || (sogKt < 0.2 && calcSog > 0.4)) sogKt = calcSog;
+        if (cog == null && dNm > 0.002) cog = bearingDeg(prev, { lon, lat });
+      } else if (sogKt == null) sogKt = 0;
+    } else if (sogKt == null) sogKt = 0;
+    const smoothSog = prev && typeof prev.sogKt === 'number' ? prev.sogKt * 0.35 + sogKt * 0.65 : sogKt;
+    return { lon: +lon, lat: +lat, accuracy: Number.isFinite(accuracy) ? accuracy : 15, sogKt: +smoothSog.toFixed(1), cog: cog != null ? Math.round(cog) : (prev ? prev.cog : null), hdg: headingDeg != null ? Math.round(headingDeg) : null, ts };
+  }
+  window.GPS_SERVICE = {
+    getLastFix: () => lastFix,
+    subscribe(fn) { listeners.add(fn); if (lastFix) fn(lastFix); return () => listeners.delete(fn); },
+    ingest(lon, lat, accuracy, speedMs, headingDeg, ts) { const fix = normalizeFix(lon, lat, accuracy, speedMs, headingDeg, ts); emit(fix); return fix; },
+    startWatch() {
+      bindCompass();
+      if (!('geolocation' in navigator) || watchId !== null) return;
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => { const c = pos.coords; emit(normalizeFix(c.longitude, c.latitude, c.accuracy, c.speed, c.heading, pos.timestamp || Date.now())); },
+        () => {}, { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
+      );
+    },
+    getOnce(timeoutMs = 8000) {
+      bindCompass();
+      return new Promise((resolve, reject) => {
+        if (!('geolocation' in navigator)) return lastFix ? resolve(lastFix) : reject(new Error('Brak GPS'));
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { const c = pos.coords; resolve(normalizeFix(c.longitude, c.latitude, c.accuracy, c.speed, c.heading, pos.timestamp || Date.now())); },
+          (err) => (lastFix ? resolve(lastFix) : reject(err)), { enableHighAccuracy: true, maximumAge: 2000, timeout: timeoutMs }
+        );
+      });
+    }
+  };
+})();
+(function () {
   const ICONS = {
     hub: '<span style="font-size:17px;line-height:1;">⛴️</span>',
     sar: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/></svg>',
