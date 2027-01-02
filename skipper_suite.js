@@ -611,10 +611,10 @@ ${rteptsXml}
 
       <div id="rp-alerts"></div>
 
-      <div id="rp-sim-box" style="display:none;" class="rpb-card">
+<div id="rp-sim-box" style="display:none;" class="rpb-card">
         <div class="sk-card-hdr">
           <span id="rp-sim-clock">Symulacja 00:00</span>
-          <button id="rp-play" type="button" class="sk-btn-pri" style="padding:2px 8px;font-size:10px;">⏸ Pauza</button>
+          <button id="rp-play" type="button" class="sk-btn-pri" style="padding:2px 8px;font-size:10px;">▶ Odtwórz</button>
         </div>
         <div id="rp-sim-meta" style="font-size:10px;color:#495057;margin-bottom:5px;">–</div>
         <input id="rp-slider" type="range" min="0" max="100" value="0" style="width:100%;accent-color:#e03131;margin:0;">
@@ -907,6 +907,8 @@ box.querySelector('#rp-undo').onclick = () => {
       window.__orcaActiveRoute.forecast = forecast;
       window.__orcaActiveRoute.sunsetIso = forecast?.w?.daily?.sunset?.[0] || null;
       renderLegs();
+if (simTimer) { clearInterval(simTimer); simTimer = null; }
+      playBtn.textContent = '▶ Odtwórz';
       simBox.style.display = 'block'; slider.value = 0; updateSim(0);
     };
 
@@ -927,7 +929,11 @@ box.querySelector('#rp-undo').onclick = () => {
       if (!forecast && activeRoute.forecast) forecast = activeRoute.forecast;
       if (mapa) drawRoute(mapa);
       renderLegs();
-      if (forecast) { simBox.style.display = 'block'; updateSim(parseInt(slider.value, 10) || 0); }
+if (forecast) {
+        playBtn.textContent = simTimer ? '⏸ Pauza' : '▶ Odtwórz';
+        simBox.style.display = 'block';
+        updateSim(parseInt(slider.value, 10) || 0);
+      }
     } else {
       renderLegs();
     }
