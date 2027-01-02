@@ -966,7 +966,6 @@ map.on("style.load", () => {
             window.BALTYK_API.setStrefy(true);
           }
         }, 1200);
-      });
 
       window.toggleSidebar = function(force) {
         const sb = document.getElementById("orca-sidebar");
@@ -1785,7 +1784,6 @@ window.toggleRecAndInstruments = async function(opts) {
           recWeatherStart = null;
 
           syncRecButtonUI();
-syncRecButtonUI();
           recordTrackPoint(userCoords[0], userCoords[1], parseFloat(liveSog) || 0, liveHdg);
           updateLiveRecLayer();
           recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
