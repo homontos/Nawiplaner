@@ -41,6 +41,9 @@
     window.addEventListener('deviceorientation', onOri, true);
   }
   function normalizeFix(lon, lat, accuracy, rawSpeedMs, rawHeadingDeg, ts = Date.now()) {
+   const nLon = Number(lon), nLat = Number(lat);
+    if (!Number.isFinite(nLon) || !Number.isFinite(nLat)) return lastFix;
+    lon = nLon; lat = nLat;
     const prev = lastFix;
     let sogKt = (typeof rawSpeedMs === 'number' && Number.isFinite(rawSpeedMs) && rawSpeedMs >= 0) ? rawSpeedMs * 1.94384 : null;
     let cog = (typeof rawHeadingDeg === 'number' && Number.isFinite(rawHeadingDeg) && rawHeadingDeg >= 0) ? ((rawHeadingDeg % 360) + 360) % 360 : null;
@@ -470,7 +473,7 @@ map.setLayoutProperty(l.id + '-layer', 'visibility', on ? 'visible' : 'none');
       `    <rtept lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"><name>WP${i + 1}</name></rtept>`
     ).join('\n');
     const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="NawiPlaner" xmlns="http://topografix.com">
+<gpx version="1.1" creator="NawiPlaner" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><time>${nowIso}</time></metadata>
 ${wptsXml}
   <rte>
@@ -634,7 +637,8 @@ ${rteptsXml}
         const { dist, brg } = calcLeg(wps[i], wps[i + 1]);
         totalDist += dist;
         const eta = new Date(start.getTime() + (totalDist / spd) * 3600000);
-        const hrIdx = Math.min(47, eta.getHours() + (eta.getDate() !== start.getDate() ? 24 : 0));
+const diffHours = Math.max(0, Math.floor((eta.getTime() - start.getTime()) / 3600000));
+        const hrIdx = Math.min(47, start.getHours() + diffHours);
         const ws = forecast?.w?.hourly?.wind_speed_10m?.[hrIdx];
         const wh = forecast?.m?.hourly?.wave_height?.[hrIdx];
         legs.push({ id: i + 1, from: i + 1, to: i + 2, dist, brg, eta, ws, wh, fuelL: (dist / spd) * burnLh });
@@ -745,9 +749,14 @@ ${rteptsXml}
       if (wps.length) drawRoute(mapa);
     }
 
-    box.querySelector('#rp-undo').onclick = () => {
-      if (!wps.length) return;
-      wps.pop();
+box.querySelector('#rp-undo').onclick = () => {
+      if (historyStack.length) {
+        wps = historyStack.pop();
+      } else if (wps.length) {
+        wps.pop();
+      } else {
+        return;
+      }
       drawRoute(mapa);
       renderLegs();
     };
@@ -1778,7 +1787,8 @@ const hp = hypothermiaInfo(tw);
     if (boatMarker) { boatMarker.remove(); boatMarker = null; }
     if (!mapa) return;
     ['sk-anc-fill', 'sk-anc-line', 'sk-anc-tether'].forEach(l => { if (mapa.getLayer(l)) mapa.removeLayer(l); });
-    ['sk-anc-src', 'sk-anc-tether-src'].forEach(s => { if (mapa.getSource(s)) mapa.removeSource(s); });
+['sk-anc-src', 'sk-anc-tether-src'].forEach(s => { if (mapa.getSource(s)) mapa.removeSource(s); });
+    setAnchorNavActive(false);
   }
 
   function stopAll(mapa) {
@@ -2783,6 +2793,9 @@ closeBtn.onclick = () => {
         mobActive = true;
         mobCoords = coords;
         mobStartedAt = Date.now();
+        if (typeof window.addLogMobEvent === 'function') {
+          window.addLogMobEvent(coords, 'Zaznaczono MOB');
+        }
         clearMapOverlays(mapa);
         await fetchWindForPoint(coords);
         windKnInp.value = String(windKn);
