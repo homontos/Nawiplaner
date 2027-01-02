@@ -217,8 +217,19 @@
             paint: { 'raster-opacity': l.opacity }
           }, beforeLayer);
         }
-        map.setLayoutProperty(l.id + '-layer', 'visibility', on ? 'visible' : 'none');
+map.setLayoutProperty(l.id + '-layer', 'visibility', on ? 'visible' : 'none');
       });
+      if (on && window.__recActive && typeof map !== 'undefined') {
+        const pts = (window.__recTrack || []).map(p => [Number(p.lon), Number(p.lat)]);
+        if (pts.length >= 2 && map.getSource('rec-live-track-src') && !map.getLayer('rec-live-track-line')) {
+          map.addLayer({
+            id: 'rec-live-track-line',
+            type: 'line',
+            source: 'rec-live-track-src',
+            paint: { 'line-color': '#dc2626', 'line-width': 4, 'line-dasharray': [1.5, 1] }
+          });
+        }
+      }
     };
 
     btnBhmw.onclick = () => {
@@ -2418,8 +2429,8 @@ closeBtn.onclick = () => {
                       <span>${t.isLive ? '🔴 ' : ''}${esc(t.name || 'Rejs')}${t.isLive ? ' · W TRAKCIE' : ''}</span>
                       <span style="color:${t.isLive ? '#dc2626' : '#0066ff'};">${Number(t.distanceNm || 0).toFixed(2)} Mm</span>
                     </div>
-                    <div style="font-size:10px;color:#64748b;margin:2px 0;">
-                      ${esc(fmtDate(t.startIso))} · W drodze: ${fmtDur(t.underwayMs)} · Max: ${Number(t.maxSog || 0).toFixed(1)} kt · Notatki: ${evs.length}
+<div style="font-size:10px;color:#64748b;margin:2px 0;">
+                      ${esc(fmtDate(t.startIso))} · Pkt: ${(t.points || []).length} · W drodze: ${fmtDur(t.underwayMs)} · Max: ${Number(t.maxSog || 0).toFixed(1)} kt · Notatki: ${evs.length}
                     </div>
                     ${evs.length ? `
                       <div style="margin-top:4px;padding-top:4px;border-top:1px dashed #e2e8f0;display:flex;flex-direction:column;gap:2px;">
