@@ -1348,9 +1348,12 @@ drawer.classList.toggle("minimized");
         }
       }
 
-      map.on("style.load", () => {
+map.on("style.load", () => {
         lastDrawnKurs = null;
         aktualizujMojaLodz();
+        if (window.__recActive && (window.__recTrack || []).length) {
+          updateLiveRecLayer();
+        }
       });
 
 window.focusMapOnUserForDrawer = function(zoomLevel) {
@@ -1367,21 +1370,7 @@ window.focusMapOnUserForDrawer = function(zoomLevel) {
         });
       };
 
-window.focusMapOnUserForDrawer = function(zoomLevel) {
-        if (!map || !Array.isArray(userCoords) || userCoords.length < 2) return;
-        const drawer = document.getElementById("orca-drawer");
-        const isOpen = drawer && drawer.classList.contains("open") && !drawer.classList.contains("minimized");
-        const bottomPad = isOpen
-          ? Math.min(Math.round(drawer.getBoundingClientRect().height), Math.round(window.innerHeight * 0.6))
-          : 0;
 
-        map.easeTo({
-          center: userCoords,
-          zoom: typeof zoomLevel === "number" ? zoomLevel : Math.max(map.getZoom(), 13),
-          padding: { top: 60, right: 24, bottom: bottomPad + 24, left: 24 },
-          duration: 450
-        });
-      };
 
       window.centerGPS = function() {
         enablePhoneCompass();
@@ -1465,22 +1454,30 @@ window.__orcaLastPos = window.__orcaLastPos || null;
           : null;
       };
 
-      function updateLiveRecLayer() {
-        if (!map || !map.isStyleLoaded()) return;
-        const coords = (window.__recTrack || []).map(p => [Number(p.lon), Number(p.lat)]);
-        if (coords.length < 2) return;
-        const geo = { type: "Feature", geometry: { type: "LineString", coordinates: coords } };
-        if (map.getSource("rec-live-track-src")) {
-          map.getSource("rec-live-track-src").setData(geo);
-        } else {
-          map.addSource("rec-live-track-src", { type: "geojson", data: geo });
-          map.addLayer({
-            id: "rec-live-track-line",
-            type: "line",
-            source: "rec-live-track-src",
-            paint: { "line-color": "#dc2626", "line-width": 3.5, "line-dasharray": [1.5, 1] }
-          });
-        }
+function updateLiveRecLayer() {
+        if (!map) return;
+        const coords = (window.__recTrack || [])
+          .map(p => [Number(p.lon), Number(p.lat)])
+          .filter(c => Number.isFinite(c[0]) && Number.isFinite(c[1]));
+        if (coords.length < 1) return;
+        const geo = coords.length >= 2
+          ? { type: "Feature", geometry: { type: "LineString", coordinates: coords } }
+          : { type: "Feature", geometry: { type: "Point", coordinates: coords[0] } };
+        try {
+          if (map.getSource("rec-live-track-src")) {
+            map.getSource("rec-live-track-src").setData(geo);
+          } else {
+            map.addSource("rec-live-track-src", { type: "geojson", data: geo });
+          }
+          if (coords.length >= 2 && !map.getLayer("rec-live-track-line")) {
+            map.addLayer({
+              id: "rec-live-track-line",
+              type: "line",
+              source: "rec-live-track-src",
+              paint: { "line-color": "#dc2626", "line-width": 4, "line-dasharray": [1.5, 1] }
+            });
+          }
+        } catch (_) {}
       }
 
       function clearLiveRecLayer() {
@@ -1771,8 +1768,10 @@ window.toggleRecAndInstruments = async function(opts) {
           recWeatherStart = null;
 
           syncRecButtonUI();
+syncRecButtonUI();
           recordTrackPoint(userCoords[0], userCoords[1], parseFloat(liveSog) || 0, liveHdg);
-recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
+          updateLiveRecLayer();
+          recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
           window.openInstruments({ navMode });
           window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
           return;
