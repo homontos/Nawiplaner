@@ -568,11 +568,11 @@ ${rteptsXml}
         <button id="rp-calc" type="button" class="rpb-tool pri" title="Oblicz trasę"><span>🧮</span><span>Oblicz</span></button>
         <button id="rp-undo" type="button" class="rpb-tool" title="Cofnij punkt"><span>↩️</span><span>Cofnij</span></button>
         <button id="rp-rev" type="button" class="rpb-tool" title="Odwróć trasę"><span>⇄</span><span>Odwróć</span></button>
-        <button id="rp-fit" type="button" class="rpb-tool" title="Dopasuj mapę"><span>⛶</span><span>Dopasuj</span></button>
-        <button id="rp-gpx" type="button" class="rpb-tool" title="Eksport GPX"><span>📥</span><span>GPX</span></button>
+       <button id="rp-gpx" type="button" class="rpb-tool" title="Eksport GPX"><span>📥</span><span>GPX</span></button>
         <button id="rp-imp" type="button" class="rpb-tool" title="Import GPX"><span>📤</span><span>Import</span></button>
         <button id="rp-fp-tgl" type="button" class="rpb-tool" title="Float Plan"><span>📋</span><span>Float</span></button>
         <button id="rp-nav" type="button" class="rpb-tool" title="Nawiguj"><span>🧭</span><span>Nawiguj</span></button>
+        <button id="rp-clear" type="button" class="rpb-tool" title="Kasuj trasę" aria-label="Kasuj trasę"><span>✕</span><span>Kasuj</span></button>
       </div>
       <input id="rp-gpx-file" type="file" accept=".gpx,application/gpx+xml,text/xml" style="display:none;">
 
@@ -781,10 +781,17 @@ box.querySelector('#rp-undo').onclick = () => {
       drawRoute(mapa);
       renderLegs();
     };
-    box.querySelector('#rp-fit').onclick = () => {
-      if (!mapa || wps.length < 2) return;
-      const lons = wps.map(p => p[0]), lats = wps.map(p => p[1]);
-      mapa.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 50 });
+box.querySelector('#rp-clear').onclick = () => {
+      if (simTimer) { clearInterval(simTimer); simTimer = null; }
+      playBtn.textContent = '▶ Odtwórz';
+      forecast = null;
+      historyStack = [];
+      wps = [];
+      simBox.style.display = 'none';
+      alertsEl.innerHTML = '';
+      window.__orcaActiveRoute = null;
+      clearMap(mapa);
+      renderLegs();
     };
     box.querySelector('#rp-gpx').onclick = () => { if (wps.length >= 2) exportRouteGPX(wps); };
 
