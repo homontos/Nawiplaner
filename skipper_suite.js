@@ -275,23 +275,13 @@
   }
   setTimeout(boot, 450);
 })();
-// === MODUŁ 1: PLANER REJSU — WARIANT 2 (JASNY MOTYW + PALIWO + GPX + FLOAT PLAN) ===
+// === MODUŁ 1: PLANER REJSU (UKŁAD Z REFERENCJI, BEZ KOSZTÓW PALIWA, JASNY MOTYW) ===
 (function () {
   const mod = window.SKIPPER_MODULES && window.SKIPPER_MODULES.find(m => m.id === 'planer-rejsu');
   if (!mod) return;
 
   const toRad = d => (d * Math.PI) / 180;
   const toDeg = r => (r * 180) / Math.PI;
-
-  const DEFAULT_FUEL_STATE = {
-    variant: 'A',
-    reserveRule: '0.333',
-    fuelPrice: 6.8,
-    selectedLegId: 1,
-    tankL: 60,
-    burnLh: 12,
-    speedKt: 12
-  };
 
   function calcLeg(p1, p2) {
     const R = 3440.065;
@@ -302,6 +292,11 @@
     return { dist: 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)), brg: (toDeg(Math.atan2(y, x)) + 360) % 360 };
   }
 
+  function degToCompass(deg) {
+    const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+    return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+  }
+
   function waveColor(h) {
     if (h == null) return '#6c757d';
     if (h < 0.5) return '#2b8a3e';
@@ -310,6 +305,7 @@
     if (h < 2.5) return '#c92a2a';
     return '#862e9c';
   }
+
   function windColor(kn) {
     if (kn == null || kn < 11) return '#2b8a3e';
     if (kn < 17) return '#b08900';
@@ -317,7 +313,7 @@
     return '#c92a2a';
   }
 
-  let wps = [], clickHandler = null, simTimer = null, boatMarker = null, waveMarker = null, wpMarkers = [], forecast = null;
+  let wps = [], historyStack = [], clickHandler = null, simTimer = null, boatMarker = null, waveMarker = null, wpMarkers = [], forecast = null;
 
   function drawFuelCircle(mapa, center, safeNm, maxNm) {
     if (!mapa || !center) return;
@@ -398,6 +394,14 @@ ${rteptsXml}
     URL.revokeObjectURL(a.href);
   }
 
+  function parseGPXText(xmlText) {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    const nodes = [...doc.querySelectorAll('rtept, trkpt, wpt')];
+    return nodes
+      .map(n => [parseFloat(n.getAttribute('lon')), parseFloat(n.getAttribute('lat'))])
+      .filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  }
+
   mod.onClose = (mapa) => {
     if (mapa && clickHandler) { mapa.off('click', clickHandler); clickHandler = null; }
     if (!window.__orcaActiveRoute) clearMap(mapa);
@@ -405,78 +409,72 @@ ${rteptsXml}
 
   mod.render = (box, mapa) => {
     const now = new Date();
-    const defTime = `${String(now.getHours()).padStart(2, '0')}:00`;
+    const defTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const savedBoat = localStorage.getItem('sk_fp_boat') || '';
     const savedCrew = localStorage.getItem('sk_fp_crew') || '2';
     const savedTel = localStorage.getItem('sk_fp_tel') || '';
     const prevRoute = window.__orcaActiveRoute || {};
-    const prevFuel = prevRoute.fuelState || DEFAULT_FUEL_STATE;
+    const prevFuel = prevRoute.fuelState || {};
 
-    let selectedLegId = Number(prevFuel.selectedLegId) || 1;
-    let activeVariant = prevFuel.variant === 'B' ? 'B' : 'A';
+    let reserveRatio = Number(prevFuel.reserveRatio) || (1 / 3);
+    const reserveOpts = [
+      { key: '0.333', label: '1/3', ratio: 1 / 3 },
+      { key: '0.2', label: '20%', ratio: 0.2 },
+      { key: '0.1', label: '10%', ratio: 0.1 }
+    ];
 
     box.innerHTML = `
       <style>
-        .rp2l-grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:6px; }
-        .rp2l-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
-        .rp2l-seg { display:grid; grid-template-columns:1fr 1fr; background:#f1f3f5; border:1px solid #d0d7de; border-radius:6px; padding:2px; gap:2px; }
-        .rp2l-seg button { border:0; border-radius:4px; font-size:10px; font-weight:700; padding:4px 2px; cursor:pointer; color:#495057; background:transparent; }
-        .rp2l-seg button.active { background:#e03131; color:#fff; }
-        .rp2l-kpi-row { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:6px 0; }
-        .rp2l-kpi { background:#f8f9fa; border:1px solid #dee2e6; border-radius:6px; padding:5px 6px; text-align:center; }
-        .rp2l-kpi-l { font-size:9px; color:#6c757d; text-transform:uppercase; letter-spacing:.3px; }
-        .rp2l-kpi-v { font-size:12px; font-weight:700; color:#212529; margin-top:1px; }
-        .rp2l-bar-bg { height:10px; background:#e9ecef; border:1px solid #ced4da; border-radius:99px; overflow:hidden; display:flex; margin:5px 0 4px; }
-        .rp2l-bar-used { height:100%; transition:width .2s ease; }
-        .rp2l-bar-res { height:100%; background:#adb5bd; }
-        .rp2l-leg { display:flex; justify-content:space-between; align-items:center; font-size:10px; padding:5px 6px; border-radius:5px; margin-bottom:3px; border:1px solid #dee2e6; cursor:pointer; background:#ffffff; color:#212529; }
-        .rp2l-leg.sel { border-color:#e03131; background:#fff5f5; }
+        .rpb-card { background:#ffffff; border:1px solid #dee2e6; border-radius:8px; padding:8px; margin-bottom:7px; }
+        .rpb-title { font-size:11px; font-weight:700; color:#212529; margin-bottom:6px; }
+        .rpb-inputs { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+        .rpb-lbl { font-size:9px; color:#6c757d; margin-bottom:2px; display:block; }
+        .rpb-toolbar { display:grid; grid-template-columns:repeat(8,1fr); gap:4px; margin-bottom:7px; }
+        .rpb-tool { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:5px 2px; border-radius:6px; border:1px solid #dee2e6; background:#f8f9fa; color:#212529; font-size:9px; cursor:pointer; }
+        .rpb-tool.pri { background:#e03131; border-color:#e03131; color:#fff; font-weight:700; }
+        .rpb-res-pills { display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
+        .rpb-pill { display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:999px; border:1px solid #dee2e6; background:#f8f9fa; font-size:10px; font-weight:600; color:#212529; cursor:pointer; }
+        .rpb-pill.active { border-color:#e03131; background:#fff5f5; color:#c92a2a; }
+        .rpb-dot { width:7px; height:7px; border-radius:50%; background:#adb5bd; }
+        .rpb-pill.active .rpb-dot { background:#e03131; }
+        .rpb-sun { display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:600; color:#212529; }
+        .rpb-leg-card { background:#ffffff; border:1px solid #dee2e6; border-radius:8px; padding:7px 9px; margin-bottom:6px; }
+        .rpb-leg-hdr { display:inline-block; background:#e03131; color:#fff; font-size:10px; font-weight:700; padding:2px 7px; border-radius:5px; margin-bottom:4px; }
+        .rpb-leg-meta { font-size:10px; color:#495057; }
+        .rpb-footer { display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:700; color:#212529; padding:5px 2px; }
       </style>
 
-      <div class="rp2l-grid-2" style="margin-bottom:6px;align-items:end;">
-        <div>
-          <span class="sk-lbl">Tryb przelotu</span>
-          <div class="rp2l-seg">
-            <button id="rp-var-a" type="button" class="${activeVariant === 'A' ? 'active' : ''}">A · Eko</button>
-            <button id="rp-var-b" type="button" class="${activeVariant === 'B' ? 'active' : ''}">B · Szybki</button>
-          </div>
-        </div>
-        <div>
-          <span class="sk-lbl">Rezerwa paliwa</span>
-          <select id="rp-reserve-rule" class="sk-sel" style="height:26px;font-size:11px;padding:0 5px;">
-            <option value="0.333" ${String(prevFuel.reserveRule) !== '0.5' ? 'selected' : ''}>Reguła 1/3 (33%)</option>
-            <option value="0.5" ${String(prevFuel.reserveRule) === '0.5' ? 'selected' : ''}>Reguła 1/2 (50%)</option>
-          </select>
+      <div class="rpb-card">
+        <div class="rpb-title">Inputs</div>
+        <div class="rpb-inputs">
+          <div><span class="rpb-lbl">Start</span><input id="rp-time" type="time" value="${prevRoute.timeInput || defTime}" class="sk-inp" style="padding:0 4px;font-size:11px;"></div>
+          <div><span class="rpb-lbl">Prędk.</span><input id="rp-spd" type="number" min="1" max="50" value="${prevRoute.spdInput || prevFuel.speedKt || 12}" class="sk-inp" style="padding:0 5px;"></div>
+          <div><span class="rpb-lbl">Paliwo</span><input id="rp-fuel-lit" type="number" min="1" max="5000" value="${prevRoute.fuelLitInput || prevFuel.tankL || 60}" class="sk-inp" style="padding:0 5px;"></div>
+          <div><span class="rpb-lbl">Spal.</span><input id="rp-fuel-burn" type="number" min="0.5" max="500" step="0.5" value="${prevRoute.fuelBurnInput || prevFuel.burnLh || 12}" class="sk-inp" style="padding:0 5px;"></div>
         </div>
       </div>
 
-      <div class="rp2l-grid-4">
-        <div><span class="sk-lbl">Start</span><input id="rp-time" type="time" value="${prevRoute.timeInput || defTime}" class="sk-inp" style="padding:0 3px;font-size:11px;"></div>
-        <div><span class="sk-lbl">Węzły</span><input id="rp-spd" type="number" min="1" max="50" value="${prevRoute.spdInput || prevFuel.speedKt || 12}" class="sk-inp" style="padding:0 4px;"></div>
-        <div><span class="sk-lbl">Bak (L)</span><input id="rp-fuel-lit" type="number" min="1" max="5000" value="${prevRoute.fuelLitInput || prevFuel.tankL || 60}" class="sk-inp" style="padding:0 4px;"></div>
-        <div><span class="sk-lbl">L/h</span><input id="rp-fuel-burn" type="number" min="0.5" max="500" step="0.5" value="${prevRoute.fuelBurnInput || prevFuel.burnLh || 12}" class="sk-inp" style="padding:0 4px;"></div>
+      <div class="rpb-toolbar">
+        <button id="rp-calc" type="button" class="rpb-tool pri" title="Oblicz trasę"><span>🧮</span><span>Oblicz</span></button>
+        <button id="rp-undo" type="button" class="rpb-tool" title="Cofnij punkt"><span>↩️</span><span>Cofnij</span></button>
+        <button id="rp-rev" type="button" class="rpb-tool" title="Odwróć trasę"><span>⇄</span><span>Odwróć</span></button>
+        <button id="rp-fit" type="button" class="rpb-tool" title="Dopasuj mapę"><span>⛶</span><span>Dopasuj</span></button>
+        <button id="rp-gpx" type="button" class="rpb-tool" title="Eksport GPX"><span>📥</span><span>GPX</span></button>
+        <button id="rp-imp" type="button" class="rpb-tool" title="Import GPX"><span>📤</span><span>Import</span></button>
+        <button id="rp-fp-tgl" type="button" class="rpb-tool" title="Float Plan"><span>📋</span><span>Float</span></button>
+        <button id="rp-nav" type="button" class="rpb-tool" title="Nawiguj"><span>🧭</span><span>Nawiguj</span></button>
       </div>
-
-      <div class="rp2l-grid-2" style="margin-bottom:6px;">
-        <div><span class="sk-lbl">Cena paliwa (zł/L)</span><input id="rp-fuel-price" type="number" min="0" max="50" step="0.1" value="${prevFuel.fuelPrice ?? 6.8}" class="sk-inp" style="padding:0 5px;"></div>
-        <div style="display:flex;align-items:flex-end;gap:4px;">
-          <button id="rp-calc" type="button" class="sk-btn-pri" style="flex:1;height:28px;">Oblicz trasę</button>
-          <button id="rp-gpx" type="button" class="sk-btn-sec" style="height:28px;" title="GPX">📥</button>
-          <button id="rp-fp-tgl" type="button" class="sk-btn-sec" style="height:28px;" title="Float Plan">📋</button>
-          <button id="rp-nav" type="button" class="sk-btn-pri" style="height:28px;padding:0 7px;" title="Nawiguj">🧭</button>
-          <button id="rp-clr" type="button" class="sk-btn-sec" style="height:28px;" title="Wyczyść">✕</button>
-        </div>
-      </div>
+      <input id="rp-gpx-file" type="file" accept=".gpx,application/gpx+xml,text/xml" style="display:none;">
 
       <div id="rp-fp-box" style="display:none;" class="sk-card">
         <div class="sk-card-hdr"><span>📋 Karta Bezpieczeństwa (Float Plan)</span></div>
         <div style="display:grid;grid-template-columns:1.5fr 0.7fr;gap:4px;margin-bottom:4px;">
-          <div><span class="sk-lbl">Jednostka</span><input id="fp-boat" class="sk-inp" value="${savedBoat}"></div>
-          <div><span class="sk-lbl">Osób</span><input id="fp-crew" type="number" min="1" max="30" class="sk-inp" value="${savedCrew}"></div>
+          <div><span class="rpb-lbl">Jednostka</span><input id="fp-boat" class="sk-inp" value="${savedBoat}"></div>
+          <div><span class="rpb-lbl">Osób</span><input id="fp-crew" type="number" min="1" max="30" class="sk-inp" value="${savedCrew}"></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;">
-          <div><span class="sk-lbl">Cel / Akwen</span><input id="fp-dest" class="sk-inp"></div>
-          <div><span class="sk-lbl">Tel. ląd</span><input id="fp-tel" type="tel" class="sk-inp" value="${savedTel}"></div>
+          <div><span class="rpb-lbl">Cel / Akwen</span><input id="fp-dest" class="sk-inp"></div>
+          <div><span class="rpb-lbl">Tel. ląd</span><input id="fp-tel" type="tel" class="sk-inp" value="${savedTel}"></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
           <button id="fp-sms" type="button" class="sk-btn-sec">💬 SMS</button>
@@ -485,70 +483,78 @@ ${rteptsXml}
         <div id="fp-msg-info" style="font-size:9px;color:#2b8a3e;margin-top:4px;display:none;"></div>
       </div>
 
-      <div id="rp-fuel-box"></div>
+      <div class="rpb-card">
+        <div class="rpb-title">Paliwo (zapas i rezerwa)</div>
+        <div class="rpb-res-pills" id="rp-res-pills">
+          ${reserveOpts.map(o => {
+            const active = Math.abs(reserveRatio - o.ratio) < 0.03;
+            return `<button type="button" class="rpb-pill ${active ? 'active' : ''}" data-ratio="${o.ratio}"><span class="rpb-dot"></span>${o.label}</button>`;
+          }).join('')}
+        </div>
+        <div id="rp-fuel-status" style="font-size:11px;font-weight:600;color:#495057;">Kliknij punkty na mapie, aby ocenić zapas paliwa.</div>
+      </div>
+
+      <div id="rp-sun-card" class="rpb-card rpb-sun" style="display:none;">
+        <span id="rp-sun-text">☀️ Powrót przed zachodem słońca</span>
+        <span style="color:#2b8a3e;">✔</span>
+      </div>
+
       <div id="rp-alerts"></div>
 
-      <div id="rp-sim-box" style="display:none;" class="sk-card">
+      <div id="rp-sim-box" style="display:none;" class="rpb-card">
         <div class="sk-card-hdr">
           <span id="rp-sim-clock">Symulacja 00:00</span>
-          <button id="rp-play" type="button" class="sk-btn-pri" style="padding:2px 8px;font-size:10px;">▶ Odtwórz</button>
+          <button id="rp-play" type="button" class="sk-btn-pri" style="padding:2px 8px;font-size:10px;">⏸ Pauza</button>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px;">
-          <div style="background:#f8f9fa;border:1px solid #dee2e6;border-radius:6px;padding:4px 6px;">
-            <div style="font-size:9px;color:#6c757d;">Wiatr / porywy</div>
-            <div id="rp-stat-wind" style="font-weight:700;font-size:12px;">–</div>
-            <div id="rp-stat-wdir" style="font-size:9px;color:#6c757d;">–</div>
-          </div>
-          <div style="background:#f8f9fa;border:1px solid #dee2e6;border-radius:6px;padding:4px 6px;">
-            <div style="font-size:9px;color:#6c757d;">Fala / okres</div>
-            <div id="rp-stat-wave" style="font-weight:700;font-size:12px;">–</div>
-            <div id="rp-stat-fdir" style="font-size:9px;color:#6c757d;">–</div>
-          </div>
-        </div>
+        <div id="rp-sim-meta" style="font-size:10px;color:#495057;margin-bottom:5px;">–</div>
         <input id="rp-slider" type="range" min="0" max="100" value="0" style="width:100%;accent-color:#e03131;margin:0;">
       </div>
 
+      <div class="rpb-title" style="margin-top:4px;">Weather Along the Route</div>
       <div id="rp-legs"></div>
+      <div id="rp-footer" class="rpb-footer" style="display:none;"></div>
     `;
 
-    const fuelBox = box.querySelector('#rp-fuel-box');
+    const fuelStatusEl = box.querySelector('#rp-fuel-status');
+    const sunCard = box.querySelector('#rp-sun-card');
+    const sunText = box.querySelector('#rp-sun-text');
     const alertsEl = box.querySelector('#rp-alerts');
     const simBox = box.querySelector('#rp-sim-box');
     const slider = box.querySelector('#rp-slider');
     const playBtn = box.querySelector('#rp-play');
     const legsEl = box.querySelector('#rp-legs');
+    const footerEl = box.querySelector('#rp-footer');
     const fpBox = box.querySelector('#rp-fp-box');
-    const varA = box.querySelector('#rp-var-a');
-    const varB = box.querySelector('#rp-var-b');
 
-    function getFuelParams() {
+    function getParams() {
       const tankL = Math.max(0, parseFloat(box.querySelector('#rp-fuel-lit').value) || 0);
-      const baseBurn = Math.max(0.1, parseFloat(box.querySelector('#rp-fuel-burn').value) || 12);
-      const burnLh = activeVariant === 'B' ? baseBurn * 1.15 : baseBurn;
-      const fuelPrice = Math.max(0, parseFloat(box.querySelector('#rp-fuel-price').value) || 0);
-      const reserveRatio = parseFloat(box.querySelector('#rp-reserve-rule').value) || (1 / 3);
-      const speedKt = Math.max(1, parseFloat(box.querySelector('#rp-spd').value) || 12);
-      return { tankL, burnLh, fuelPrice, reserveRatio, speedKt, reserveRule: reserveRatio > 0.45 ? '0.5' : '0.333' };
+      const burnLh = Math.max(0.1, parseFloat(box.querySelector('#rp-fuel-burn').value) || 12);
+      const spd = Math.max(1, parseFloat(box.querySelector('#rp-spd').value) || 12);
+      return { tankL, burnLh, spd };
     }
 
     function getRouteStats() {
-      const { speedKt } = getFuelParams();
+      const { spd, burnLh } = getParams();
       const [hh, mm] = (box.querySelector('#rp-time').value || '12:00').split(':').map(Number);
       const start = new Date(); start.setHours(hh, mm, 0, 0);
       let totalDist = 0, legs = [];
       for (let i = 0; i < wps.length - 1; i++) {
         const { dist, brg } = calcLeg(wps[i], wps[i + 1]);
         totalDist += dist;
-        legs.push({ id: i + 1, from: i + 1, to: i + 2, dist, brg, eta: new Date(start.getTime() + (totalDist / speedKt) * 3600000) });
+        const eta = new Date(start.getTime() + (totalDist / spd) * 3600000);
+        const hrIdx = Math.min(47, eta.getHours() + (eta.getDate() !== start.getDate() ? 24 : 0));
+        const ws = forecast?.w?.hourly?.wind_speed_10m?.[hrIdx];
+        const wh = forecast?.m?.hourly?.wave_height?.[hrIdx];
+        legs.push({ id: i + 1, from: i + 1, to: i + 2, dist, brg, eta, ws, wh, fuelL: (dist / spd) * burnLh });
       }
-      return { spd: speedKt, start, end: new Date(start.getTime() + (totalDist / speedKt) * 3600000), totalDist, legs };
+      return { spd, burnLh, start, end: new Date(start.getTime() + (totalDist / spd) * 3600000), totalDist, legs };
     }
 
-    function syncActiveRouteFuel(stats) {
-      const fp = getFuelParams();
+    function syncActiveRoute(stats) {
+      const p = getParams();
       window.__orcaActiveRoute = {
         ...(window.__orcaActiveRoute || {}),
-        wps: wps.map(p => [p[0], p[1]]),
+        wps: wps.map(pt => [pt[0], pt[1]]),
         legs: stats.legs,
         totalDist: stats.totalDist,
         spd: stats.spd,
@@ -556,110 +562,129 @@ ${rteptsXml}
         timeInput: box.querySelector('#rp-time').value,
         fuelLitInput: box.querySelector('#rp-fuel-lit').value,
         fuelBurnInput: box.querySelector('#rp-fuel-burn').value,
-        fuelState: {
-          variant: activeVariant,
-          reserveRule: fp.reserveRule,
-          fuelPrice: fp.fuelPrice,
-          selectedLegId,
-          tankL: fp.tankL,
-          burnLh: fp.burnLh,
-          speedKt: fp.speedKt
-        }
+        fuelState: { reserveRatio, tankL: p.tankL, burnLh: p.burnLh, speedKt: p.spd }
       };
     }
 
-    function updateFuel(stats) {
-      const { tankL, burnLh, fuelPrice, reserveRatio, speedKt } = getFuelParams();
+    function updateFuelAndSun(stats) {
+      const { tankL, burnLh, spd } = getParams();
       const reserveL = tankL * reserveRatio;
       const usableL = Math.max(0, tankL - reserveL);
-      const safeNm = (usableL / burnLh) * speedKt;
-      const maxNm = (tankL / burnLh) * speedKt;
+      const safeNm = (usableL / burnLh) * spd;
+      const maxNm = (tankL / burnLh) * spd;
 
       if (wps.length > 0) drawFuelCircle(mapa, wps[0], safeNm, maxNm);
+
       if (wps.length < 2) {
-        fuelBox.innerHTML = `<div class="sk-card" style="padding:7px 8px;">
-          <div class="rp2l-kpi-row" style="margin:0;">
-            <div class="rp2l-kpi"><div class="rp2l-kpi-l">Zasięg bezp.</div><div class="rp2l-kpi-v" style="color:#2b8a3e;">${safeNm.toFixed(1)} NM</div></div>
-            <div class="rp2l-kpi"><div class="rp2l-kpi-l">Zasięg maks.</div><div class="rp2l-kpi-v">${maxNm.toFixed(1)} NM</div></div>
-            <div class="rp2l-kpi"><div class="rp2l-kpi-l">Spalanie</div><div class="rp2l-kpi-v">${burnLh.toFixed(1)} L/h</div></div>
-          </div>
-        </div>`;
+        fuelStatusEl.style.color = '#495057';
+        fuelStatusEl.textContent = `Zasięg bezpieczny: ${safeNm.toFixed(1)} NM (maks. ${maxNm.toFixed(1)} NM)`;
+        sunCard.style.display = 'none';
         return;
       }
 
-      const activeLeg = stats.legs.find(l => l.id === selectedLegId) || stats.legs[0];
-      const legNeededL = activeLeg ? (activeLeg.dist / speedKt) * burnLh : 0;
-      const neededL = (stats.totalDist / speedKt) * burnLh;
+      const neededL = (stats.totalDist / spd) * burnLh;
       const leftL = tankL - neededL;
-      const estCost = neededL * fuelPrice;
 
-      const usedPct = tankL > 0 ? Math.min(100, (neededL / tankL) * 100) : 0;
-      const resPct = tankL > 0 ? Math.min(100 - usedPct, (reserveL / tankL) * 100) : 0;
+      if (leftL < 0) {
+        fuelStatusEl.style.color = '#c92a2a';
+        fuelStatusEl.textContent = `BRAK PALIWA — brakuje ${Math.abs(leftL).toFixed(1)} L (zużycie ${neededL.toFixed(1)} / ${tankL.toFixed(0)} L)`;
+      } else if (leftL < reserveL) {
+        fuelStatusEl.style.color = '#d9480f';
+        fuelStatusEl.textContent = `STARczy NA STYK — naruszasz rezerwę (zostaje ${leftL.toFixed(1)} L, zasięg ${safeNm.toFixed(1)} NM)`;
+      } else {
+        fuelStatusEl.style.color = '#2b8a3e';
+        fuelStatusEl.textContent = `Rezerwa ${Math.round(reserveRatio * 100)}% zachowana (zasięg ${safeNm.toFixed(1)} NM · zostaje ${leftL.toFixed(1)} L)`;
+      }
 
-      let col = '#2b8a3e', statusTxt = `OK · rezerwa ${Math.round(reserveRatio * 100)}%`;
-      if (leftL < 0) { col = '#c92a2a'; statusTxt = 'ALARM · brak paliwa'; }
-      else if (leftL < reserveL) { col = '#d9480f'; statusTxt = 'UWAGA · poniżej rezerwy'; }
-
-      fuelBox.innerHTML = `<div class="sk-card" style="padding:7px 8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;">
-          <span style="color:${col};">${statusTxt}</span>
-          <span style="color:#495057;">${neededL.toFixed(1)} / ${tankL.toFixed(0)} L</span>
-        </div>
-        <div class="rp2l-bar-bg">
-          <div class="rp2l-bar-used" style="width:${usedPct.toFixed(1)}%;background:${col};"></div>
-          <div class="rp2l-bar-res" style="width:${resPct.toFixed(1)}%;"></div>
-        </div>
-        <div class="rp2l-kpi-row">
-          <div class="rp2l-kpi"><div class="rp2l-kpi-l">Koszt</div><div class="rp2l-kpi-v">~${estCost.toFixed(0)} zł</div></div>
-          <div class="rp2l-kpi"><div class="rp2l-kpi-l">Zostaje</div><div class="rp2l-kpi-v" style="color:${col};">${leftL.toFixed(1)} L</div></div>
-          <div class="rp2l-kpi"><div class="rp2l-kpi-l">Odcinek #${activeLeg ? activeLeg.id : 1}</div><div class="rp2l-kpi-v">${legNeededL.toFixed(1)} L</div></div>
-        </div>
-      </div>`;
-      syncActiveRouteFuel(stats);
+      const sunsetIso = forecast?.w?.daily?.sunset?.[0];
+      if (sunsetIso) {
+        const sunset = new Date(sunsetIso);
+        const ok = stats.end <= sunset;
+        sunCard.style.display = 'flex';
+        sunText.textContent = ok
+          ? `☀️ Powrót przed zachodem słońca (${sunset.toTimeString().slice(0, 5)})`
+          : `🌇 ETA po zachodzie słońca (${sunset.toTimeString().slice(0, 5)})`;
+        sunCard.querySelector('span:last-child').textContent = ok ? '✔' : '!';
+        sunCard.querySelector('span:last-child').style.color = ok ? '#2b8a3e' : '#d9480f';
+      }
+      syncActiveRoute(stats);
     }
 
     function renderLegs() {
       const stats = getRouteStats();
-      updateFuel(stats);
+      updateFuelAndSun(stats);
       if (wps.length < 2) {
-        legsEl.innerHTML = `<div class="sk-card" style="color:#6c757d;text-align:center;">Klikaj punkty trasy na mapie (wybrano: ${wps.length})</div>`;
+        legsEl.innerHTML = `<div class="rpb-leg-card" style="color:#6c757d;">Klikaj punkty trasy na mapie (wybrano: ${wps.length}).</div>`;
+        footerEl.style.display = 'none';
         return;
       }
       const fmtT = d => d.toTimeString().slice(0, 5);
-      legsEl.innerHTML = `<div class="sk-card" style="padding:6px 7px;">
-        <div class="sk-card-hdr"><span>Trasa: ${stats.totalDist.toFixed(1)} NM</span><span>ETA: ${fmtT(stats.end)}</span></div>
-        ${stats.legs.map(l => {
-          const isSel = l.id === selectedLegId;
-          const legL = (l.dist / stats.spd) * getFuelParams().burnLh;
-          return `<div class="rp2l-leg ${isSel ? 'sel' : ''}" data-leg="${l.id}">
-            <span><b>WP${l.from}→WP${l.to}</b> · ${Math.round(l.brg)}°</span>
-            <span>${l.dist.toFixed(1)} NM · ${legL.toFixed(1)} L · ${fmtT(l.eta)}</span>
-          </div>`;
-        }).join('')}
-      </div>`;
-      legsEl.querySelectorAll('.rp2l-leg').forEach(row => {
-        row.onclick = () => {
-          selectedLegId = Number(row.dataset.leg) || 1;
-          renderLegs();
-        };
-      });
+      legsEl.innerHTML = stats.legs.map(l => {
+        const wTxt = l.ws != null ? `${Math.round(l.ws)} kt` : '–';
+        const fTxt = l.wh != null ? `${l.wh.toFixed(1)} m` : '–';
+        const stTxt = l.wh != null && l.wh >= 1.0 ? 'Uwaga: fala' : 'Bezpiecznie';
+        const stCol = l.wh != null && l.wh >= 1.0 ? '#d9480f' : '#2b8a3e';
+        return `<div class="rpb-leg-card">
+          <div class="rpb-leg-hdr">WP${l.from} → WP${l.to}</div>
+          <div class="rpb-leg-meta">Namiar: <b>${String(Math.round(l.brg)).padStart(3, '0')}°</b> · Dystans: <b>${l.dist.toFixed(1)} NM</b> · ETA: <b>${fmtT(l.eta)}</b></div>
+          <div class="rpb-leg-meta" style="margin-top:2px;">Pogoda: <span style="color:${windColor(l.ws)};font-weight:700;">${wTxt} / ${fTxt}</span> · <span style="color:${stCol};font-weight:700;">${stTxt}</span></div>
+        </div>`;
+      }).join('');
+      footerEl.style.display = 'flex';
+      footerEl.innerHTML = `<span>Trasa: ${stats.totalDist.toFixed(1)} NM</span><span>ETA końcowa: ${fmtT(stats.end)}</span>`;
     }
 
-    function setVariant(v) {
-      activeVariant = v === 'B' ? 'B' : 'A';
-      varA.classList.toggle('active', activeVariant === 'A');
-      varB.classList.toggle('active', activeVariant === 'B');
-      renderLegs();
-    }
-
-    varA.onclick = () => setVariant('A');
-    varB.onclick = () => setVariant('B');
+    box.querySelectorAll('#rp-res-pills .rpb-pill').forEach(btn => {
+      btn.onclick = () => {
+        reserveRatio = parseFloat(btn.dataset.ratio) || (1 / 3);
+        box.querySelectorAll('#rp-res-pills .rpb-pill').forEach(b => b.classList.toggle('active', b === btn));
+        renderLegs();
+      };
+    });
 
     if (mapa) {
-      clickHandler = (e) => { wps.push([e.lngLat.lng, e.lngLat.lat]); drawRoute(mapa); renderLegs(); };
+      clickHandler = (e) => {
+        historyStack.push(wps.map(p => [p[0], p[1]]));
+        wps.push([e.lngLat.lng, e.lngLat.lat]);
+        drawRoute(mapa);
+        renderLegs();
+      };
       mapa.on('click', clickHandler);
       if (wps.length) drawRoute(mapa);
     }
+
+    box.querySelector('#rp-undo').onclick = () => {
+      if (!wps.length) return;
+      wps.pop();
+      drawRoute(mapa);
+      renderLegs();
+    };
+    box.querySelector('#rp-rev').onclick = () => {
+      if (wps.length < 2) return;
+      wps.reverse();
+      drawRoute(mapa);
+      renderLegs();
+    };
+    box.querySelector('#rp-fit').onclick = () => {
+      if (!mapa || wps.length < 2) return;
+      const lons = wps.map(p => p[0]), lats = wps.map(p => p[1]);
+      mapa.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 50 });
+    };
+    box.querySelector('#rp-gpx').onclick = () => { if (wps.length >= 2) exportRouteGPX(wps); };
+
+    const fileInp = box.querySelector('#rp-gpx-file');
+    box.querySelector('#rp-imp').onclick = () => fileInp.click();
+    fileInp.onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const pts = parseGPXText(await f.text());
+      if (pts.length >= 2) {
+        wps = pts;
+        drawRoute(mapa);
+        renderLegs();
+      }
+      fileInp.value = '';
+    };
 
     function buildFloatPlanText() {
       const boat = box.querySelector('#fp-boat').value.trim() || 'Jednostka rekreacyjna';
@@ -673,10 +698,7 @@ ${rteptsXml}
       const fmtT = d => d.toTimeString().slice(0, 5);
       return `⚓ FLOAT PLAN: ${boat} (${crew} os.), start ${fmtT(start)}, cel ${dest}, ${totalDist.toFixed(1)} NM, ETA ${fmtT(end)}. SAR: 984 / +48 58 620 55 51.`;
     }
-
-    box.querySelector('#rp-fp-tgl').onclick = () => {
-      fpBox.style.display = fpBox.style.display === 'none' ? 'block' : 'none';
-    };
+    box.querySelector('#rp-fp-tgl').onclick = () => { fpBox.style.display = fpBox.style.display === 'none' ? 'block' : 'none'; };
     box.querySelector('#fp-sms').onclick = () => {
       const tel = box.querySelector('#fp-tel').value.trim().replace(/\s+/g, '');
       window.location.href = `sms:${tel}?body=${encodeURIComponent(buildFloatPlanText())}`;
@@ -684,15 +706,12 @@ ${rteptsXml}
     box.querySelector('#fp-cpy').onclick = () => {
       navigator.clipboard?.writeText(buildFloatPlanText());
       const info = box.querySelector('#fp-msg-info');
-      info.style.display = 'block';
-      info.textContent = '✅ Skopiowano!';
+      info.style.display = 'block'; info.textContent = '✅ Skopiowano!';
       setTimeout(() => { info.style.display = 'none'; }, 2500);
     };
-    box.querySelector('#rp-gpx').onclick = () => { if (wps.length >= 2) exportRouteGPX(wps); };
     box.querySelector('#rp-nav').onclick = () => {
       if (wps.length < 2) return;
-      const stats = getRouteStats();
-      syncActiveRouteFuel(stats);
+      syncActiveRoute(getRouteStats());
       if (typeof window.startNavigationWithRec === 'function') window.startNavigationWithRec(window.__orcaActiveRoute);
       else if (typeof window.openInstruments === 'function') window.openInstruments({ navMode: true });
     };
@@ -725,16 +744,10 @@ ${rteptsXml}
       const wdir = forecast?.w?.hourly?.wind_direction_10m?.[hrIdx] || 0;
       const wh = forecast?.m?.hourly?.wave_height?.[hrIdx];
       const wp = forecast?.m?.hourly?.wave_period?.[hrIdx];
-      const fdir = forecast?.m?.hourly?.wave_direction?.[hrIdx] || 0;
-      const wCol = windColor(ws), fCol = waveColor(wh);
 
-      box.querySelector('#rp-sim-clock').textContent = `${curTime.toTimeString().slice(0, 5)} · ${((pct / 100) * totalDist).toFixed(1)} NM`;
-      box.querySelector('#rp-stat-wind').style.color = wCol;
-      box.querySelector('#rp-stat-wind').textContent = `${Math.round(ws)} / ${Math.round(wg)} kt`;
-      box.querySelector('#rp-stat-wdir').textContent = `Wiatr z ${Math.round(wdir)}°`;
-      box.querySelector('#rp-stat-wave').style.color = fCol;
-      box.querySelector('#rp-stat-wave').textContent = wh != null ? `${wh.toFixed(1)} m · ${wp ? wp.toFixed(1) + 's' : ''}` : '–';
-      box.querySelector('#rp-stat-fdir').textContent = wh != null ? `Fala z ${Math.round(fdir)}°` : 'Brak danych fali';
+      box.querySelector('#rp-sim-clock').textContent = `Symulacja ${curTime.toTimeString().slice(0, 5)} · ${((pct / 100) * totalDist).toFixed(1)} NM`;
+      box.querySelector('#rp-sim-meta').textContent =
+        `Wiatr: ${Math.round(ws)}/${Math.round(wg)} kt ${degToCompass(wdir)} · Fala: ${wh != null ? wh.toFixed(1) + ' m · ' + (wp ? wp.toFixed(1) + 's' : '') : '–'} · ${pct}%`;
 
       if (!boatMarker) {
         const el = document.createElement('div');
@@ -746,10 +759,10 @@ ${rteptsXml}
         const wel = document.createElement('div');
         waveMarker = new maplibregl.Marker({ element: wel, offset: [28, -18] }).setLngLat(pos).addTo(mapa);
       } else waveMarker.setLngLat(pos);
-      waveMarker.getElement().innerHTML = `<div style="background:#ffffff;border:1px solid #ced4da;border-radius:6px;padding:2px 5px;font-size:10px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.18);"><div style="color:${wCol};">${Math.round(ws)}kt</div>${wh != null ? `<div style="color:${fCol};">${wh.toFixed(1)}m</div>` : ''}</div>`;
+      waveMarker.getElement().innerHTML = `<div style="background:#ffffff;border:1px solid #ced4da;border-radius:6px;padding:2px 5px;font-size:10px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.18);"><div style="color:${windColor(ws)};">${Math.round(ws)}kt</div>${wh != null ? `<div style="color:${waveColor(wh)};">${wh.toFixed(1)}m</div>` : ''}</div>`;
     }
 
-    ['#rp-spd', '#rp-fuel-lit', '#rp-fuel-burn', '#rp-fuel-price', '#rp-reserve-rule', '#rp-time'].forEach(sel => {
+    ['#rp-spd', '#rp-fuel-lit', '#rp-fuel-burn', '#rp-time'].forEach(sel => {
       box.querySelector(sel).addEventListener('input', renderLegs);
       box.querySelector(sel).addEventListener('change', renderLegs);
     });
@@ -758,7 +771,7 @@ ${rteptsXml}
       if (wps.length < 2) return;
       renderLegs();
       const mid = wps[Math.floor(wps.length / 2)];
-      alertsEl.innerHTML = `<div class="sk-card" style="color:#6c757d;">Pobieranie prognozy...</div>`;
+      alertsEl.innerHTML = `<div class="rpb-card" style="color:#6c757d;">Pobieranie prognozy...</div>`;
       try {
         const u1 = 'https://api.open-meteo.com/v1/forecast';
         const u2 = 'https://marine-api.open-meteo.com/v1/marine';
@@ -768,14 +781,16 @@ ${rteptsXml}
           fetch(u2 + q + '&hourly=wave_height,wave_direction,wave_period').then(r => r.json())
         ]);
         forecast = { w: wRes, m: mRes };
+        alertsEl.innerHTML = '';
       } catch (err) {
-        alertsEl.innerHTML = `<div class="sk-card" style="color:#c92a2a;">Błąd: ${err.message}</div>`;
+        alertsEl.innerHTML = `<div class="rpb-card" style="color:#c92a2a;">Błąd: ${err.message}</div>`;
         return;
       }
       const stats = getRouteStats();
-      syncActiveRouteFuel(stats);
+      syncActiveRoute(stats);
       window.__orcaActiveRoute.forecast = forecast;
       window.__orcaActiveRoute.sunsetIso = forecast?.w?.daily?.sunset?.[0] || null;
+      renderLegs();
       simBox.style.display = 'block'; slider.value = 0; updateSim(0);
     };
 
@@ -788,14 +803,6 @@ ${rteptsXml}
         if (v > 100) { v = 0; clearInterval(simTimer); simTimer = null; playBtn.textContent = '▶ Odtwórz'; }
         slider.value = v; updateSim(v);
       }, 150);
-    };
-
-    box.querySelector('#rp-clr').onclick = () => {
-      wps = []; forecast = null; fuelBox.innerHTML = ''; alertsEl.innerHTML = '';
-      simBox.style.display = 'none'; window.__orcaActiveRoute = null;
-      clearMap(mapa);
-      if (typeof window.clearActiveRouteOnMap === 'function') window.clearActiveRouteOnMap();
-      renderLegs();
     };
 
     const activeRoute = window.__orcaActiveRoute;
