@@ -1217,9 +1217,10 @@ function buildCompassTicksSvg() {
         window.updateInstrumentsNav();
         const drawer = document.getElementById("orca-drawer");
         if (drawer) drawer.setAttribute("data-mod", "instruments");
-        drawer.classList.remove("minimized");
+drawer.classList.remove("minimized");
         drawer.classList.add("open");
         document.getElementById("dr-min-btn").textContent = "Mapa";
+        setTimeout(() => window.focusMapOnUserForDrawer(13), 80);
       };
 
 
@@ -1240,17 +1241,24 @@ function buildCompassTicksSvg() {
         if (activeMod && typeof activeMod.onClose === "function") {
           try { activeMod.onClose(map); } catch (e) {}
         }
-        activeMod = null;
-        document.getElementById("orca-drawer").classList.remove("open", "minimized");
-      };
 
+activeMod = null;
+        document.getElementById("orca-drawer").classList.remove("open", "minimized");
+        if (map) map.easeTo({ padding: { top: 0, right: 0, bottom: 0, left: 0 }, duration: 300 });
+      };
       window.toggleMinimizeDrawer = function() {
         const drawer = document.getElementById("orca-drawer");
         const btn = document.getElementById("dr-min-btn");
-        drawer.classList.toggle("minimized");
-        btn.textContent = drawer.classList.contains("minimized") ? "Panel" : "Mapa";
-      };
 
+drawer.classList.toggle("minimized");
+        const isMin = drawer.classList.contains("minimized");
+        btn.textContent = isMin ? "Panel" : "Mapa";
+        if (isMin) {
+          if (map) map.easeTo({ padding: { top: 0, right: 0, bottom: 0, left: 0 }, duration: 300 });
+        } else {
+          setTimeout(() => window.focusMapOnUserForDrawer(13), 80);
+        }
+      };
       window.toggleAIS = function() {
         aisVisible = !aisVisible;
         const b = document.getElementById("badge-ais");
@@ -1350,6 +1358,22 @@ window.focusMapOnUserForDrawer = function(zoomLevel) {
         const drawer = document.getElementById("orca-drawer");
         const isOpen = drawer && drawer.classList.contains("open") && !drawer.classList.contains("minimized");
         const bottomPad = isOpen ? Math.min(Math.round(drawer.getBoundingClientRect().height), Math.round(window.innerHeight * 0.6)) : 0;
+
+        map.easeTo({
+          center: userCoords,
+          zoom: typeof zoomLevel === "number" ? zoomLevel : Math.max(map.getZoom(), 13),
+          padding: { top: 60, right: 24, bottom: bottomPad + 24, left: 24 },
+          duration: 450
+        });
+      };
+
+window.focusMapOnUserForDrawer = function(zoomLevel) {
+        if (!map || !Array.isArray(userCoords) || userCoords.length < 2) return;
+        const drawer = document.getElementById("orca-drawer");
+        const isOpen = drawer && drawer.classList.contains("open") && !drawer.classList.contains("minimized");
+        const bottomPad = isOpen
+          ? Math.min(Math.round(drawer.getBoundingClientRect().height), Math.round(window.innerHeight * 0.6))
+          : 0;
 
         map.easeTo({
           center: userCoords,
