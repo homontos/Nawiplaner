@@ -21,8 +21,8 @@
       --shd: 0 4px 16px rgba(15, 23, 42, 0.14);
       --st: env(safe-area-inset-top, 0px);
       --sb: env(safe-area-inset-bottom, 0px);
-    }
-    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  }
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
       background: #e2e8f0; color: var(--txt);
@@ -64,7 +64,7 @@
       background: var(--bg); border: 1px solid var(--brd); border-radius: 23px;
       box-shadow: var(--shd); padding: 4px 16px;
       display: flex; align-items: center; gap: 10px; z-index: 25;
-      font-variant-numeric: tabular-nums; cursor: pointer;
+      font-variant-numeric: tabular-nums;
     }
     .hud-val { font-size: 15px; font-weight: 800; color: var(--txt); }
     .hud-sep { width: 1px; height: 18px; background: #e2e8f0; }
@@ -82,10 +82,10 @@
     }
     .tab-item svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.9; }
     .tab-item span { font-size: 10px; font-weight: 600; white-space: nowrap; }
+    .tab-item.primary { background: var(--blue); color: #ffffff; }
     .tab-item.sos { color: var(--red); }
-    .tab-item.active:not(.sos) { background: #eff6ff; color: var(--blue); }
+    .tab-item.active:not(.primary):not(.sos) { background: #eff6ff; color: var(--blue); }
     .tab-item.rec-running { background: #fee2e2 !important; color: #dc2626 !important; }
-
     #rec-pop {
       position: fixed; right: 10px; bottom: calc(60px + var(--sb)); width: 180px;
       background: var(--bg); border: 1px solid var(--brd); border-radius: 14px;
@@ -124,8 +124,283 @@
     .sb-item:active { background: var(--surf); }
     .sb-item svg { width: 20px; height: 20px; stroke: var(--txt); fill: none; stroke-width: 1.9; flex-shrink: 0; }
 
+#orca-drawer {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  height: calc(40vh + 54px + var(--sb));
+  max-height: none;
+  padding-bottom: calc(54px + var(--sb));
+  background: var(--bg); border-top: 1px solid var(--brd);
+  border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
+  z-index: 40; display: flex; flex-direction: column;
+  transform: translateY(115%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+    #orca-drawer.open { transform: translateY(0); }
+    #orca-drawer.open.minimized { transform: translateY(calc(100% - 56px)); }
+    #orca-drawer[data-mod="okno-pogodowe"] {
+  height: calc(40vh + 54px + var(--sb));
+  max-height: none;
+}
+    .dr-grab { width: 36px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 6px auto 2px auto; }
+    .dr-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px 14px 8px 14px; border-bottom: 1px solid var(--brd); flex-shrink: 0;
+    }
+    .dr-title { font-size: 15px; font-weight: 700; color: var(--txt); }
+    .dr-controls { display: flex; gap: 6px; }
+    .dr-btn {
+      background: var(--surf); border: 1px solid var(--brd); color: var(--txt);
+      border-radius: 10px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .dr-btn.close { background: #fee2e2; border-color: #fecaca; color: #dc2626; }
+    #dr-body {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable;
+      -webkit-overflow-scrolling: touch; padding: 6px 12px 6px 12px;
+    }
+    #dr-body::-webkit-scrollbar { width: 5px; }
+#orca-drawer[data-mod="instruments"] {
+      height: calc(44vh + 54px + var(--sb));
+      max-height: none;
+    }
+    .inst-wrap { display: flex; flex-direction: column; margin-top: -6px; }
+    .inst-dial-card {
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      border-radius: 18px;
+      padding: 6px 10px 8px 10px;
+      color: #0f172a;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+    .inst-dial-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
+      padding: 0 4px 2px 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .inst-dial-meta b { color: #15803d; }
+    .inst-dial-stage {
+      position: relative;
+      width: 224px;
+      height: 224px;
+      max-width: 100%;
+      margin: -6px auto 0 auto;
+    }
+    .inst-dial-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+    .inst-dial-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding-top: 8px;
+    }
+    .inst-dial-course {
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      color: #b45309;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 2px;
+    }
+    .inst-dial-sog {
+      font-size: 38px;
+      font-weight: 900;
+      line-height: 1;
+      color: #0f172a;
+      font-variant-numeric: tabular-nums;
+    }
+    .inst-dial-unit {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      margin-top: 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .inst-pos-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: #475569;
+      line-height: 1.3;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      border-top: 1px solid rgba(15, 23, 42, 0.08);
+      padding-top: 6px;
+      margin-top: 2px;
+    }
+
+    .wx-range-card {
+      background: var(--surf); border: 1px solid var(--brd); border-radius: 16px;
+      padding: 10px 12px; margin-bottom: 8px;
+    }
+    .wx-range-hdr {
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 12px; font-weight: 700; color: var(--dim); margin-bottom: 6px;
+    }
+    .wx-range-row {
+      display: grid; grid-template-columns: 74px 24px 38px 1fr 38px;
+      align-items: center; gap: 8px; padding: 6px 0; font-variant-numeric: tabular-nums;
+    }
+    .wx-range-lbl { font-size: 14px; font-weight: 700; color: var(--txt); }
+    .wx-range-val { font-size: 14px; font-weight: 700; color: var(--txt); text-align: right; }
+    .wx-range-bar { position: relative; height: 8px; border-radius: 999px; background: #e2e8f0; overflow: visible; }
+    .wx-range-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+    .wx-range-dot {
+      position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%;
+      transform: translate(-50%, -50%); border: 2.5px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+    }
+
+    #dr-body .sk-card { background: #f8fafc !important; border: 1px solid #e2e8f0 !important; border-radius: 12px !important; color: #0f172a !important; }
+    #dr-body .sk-card-hdr { color: #0f172a !important; border-bottom: 1.5px solid var(--blue) !important; }
+    #dr-body .sk-lbl { color: #475569 !important; }
+    #dr-body .sk-inp, #dr-body .sk-sel { background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; border-radius: 8px !important; height: 34px !important; font-size: 14px !important; }
+    #dr-body .sk-btn-pri { background: var(--blue) !important; border-color: var(--blue) !important; color: #ffffff !important; border-radius: 8px !important; padding: 8px 12px !important; font-size: 12px !important; }
+    #dr-body .sk-btn-sec, #dr-body .sk-tab { background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; border-radius: 8px !important; }
+    #dr-body .sk-tab.active { background: var(--blue) !important; border-color: var(--blue) !important; color: #ffffff !important; }
+    #dr-body [style*="color:#ffffff"], #dr-body [style*="color:#fff"] { color: #0f172a !important; }
+    #dr-body .sk-btn-pri, #dr-body .sk-tab.active { color: #ffffff !important; }
+    #dr-body [style*="color:#b0b8c4"] { color: #475569 !important; }
+    #dr-body [style*="background:#14171f"], #dr-body [style*="background:#0d1017"] { background: #ffffff !important; border-color: #e2e8f0 !important; }
+
     body.night-vision { filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.65) contrast(1.18); }
     .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
+
+/* >>> START: POGODA 48H PRO >>> */
+    #orca-drawer[data-mod="okno-pogodowe"] {
+      height: calc(52vh + 54px + var(--sb));
+      max-height: none;
+    }
+    #dr-body {
+      padding-top: 6px !important;
+    }
+    .wx48-strip {
+      background: var(--surf);
+      border: 1px solid var(--brd);
+      border-radius: 16px;
+      padding: 8px 8px 9px 8px;
+      margin-top: 0;
+      margin-bottom: 8px;
+    }
+    .wx48-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--dim);
+      padding: 0 4px 6px 4px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .wx48-head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .wx48-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+      text-align: center;
+    }
+    .wx48-col {
+      background: var(--bg);
+      border: 1px solid var(--brd);
+      border-radius: 12px;
+      padding: 7px 3px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .wx48-col.active {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 1px rgba(0, 102, 255, 0.2);
+    }
+    .wx48-time { font-size: 10px; font-weight: 800; color: var(--dim); }
+    .wx48-ico { font-size: 24px; line-height: 1.1; }
+    .wx48-temp { font-size: 16px; font-weight: 900; color: var(--txt); font-variant-numeric: tabular-nums; line-height: 1.1; }
+
+    .wx48-axis-box {
+      background: var(--bg);
+      border: 1px solid var(--brd);
+      border-radius: 12px;
+      padding: 6px 8px;
+      margin-top: 6px;
+    }
+    .wx48-axis-title {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--dim);
+      margin-bottom: 2px;
+    }
+    .wx48-svg { width: 100%; display: block; overflow: visible; }
+    .wx48-rain-labels {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--dim);
+      text-align: center;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .wx48-hypo {
+      margin-top: 6px;
+      padding: 6px 9px;
+      border-radius: 10px;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      color: #9a3412;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.3;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wx-lvl-ok { color: #15803d; }
+    .wx-lvl-mod { color: #d97706; }
+    .wx-lvl-high { color: #ea580c; }
+    .wx-lvl-alert { color: #dc2626; }
+    .wx-lvl-ext { color: #7e22ce; }
+
+#zg-wave-card { display: none !important; }
+    #orca-drawer[data-mod="okno-pogodowe"] #dr-body > :not(#wx48-strip),
+    #orca-drawer[data-mod="okno-pogodowe"] #dr-body input[type="range"] {
+      display: none !important;
+    }
+/* <<< END: POGODA 48H PRO <<< */
+    /* Podniesienie GPS i panelu kursu/prędkości, gdy szuflada jest zwinięta */
+body.sk-drawer-min .maplibregl-ctrl-bottom-right,
+body.sk-drawer-min .maplibregl-ctrl-bottom-left,
+body.sk-drawer-min #gps-btn,
+body.sk-drawer-min #btn-gps,
+body.sk-drawer-min #instruments-btn,
+body.sk-drawer-min .orca-hud-bottom,
+body.sk-drawer-min .instruments-panel,
+body.sk-drawer-min .speed-box,
+#sk-win.minimized ~ .maplibregl-ctrl-bottom-right,
+#sk-win.minimized ~ .maplibregl-ctrl-bottom-left {
+  bottom: 84px !important;
+  transition: bottom 0.2s ease;
+}
   </style>
 </head>
 <body>
@@ -151,7 +426,7 @@
     <button class="lp-row" onclick="window.toggleNight()"><span>Tryb nocny</span><span class="lp-badge" id="badge-night">OFF</span></button>
   </div>
 
-  <div id="hud-pill" onclick="window.openInstruments && window.openInstruments({ navMode: true })" role="button" tabindex="0" aria-label="Przyrządy Nawigacja">
+<div id="hud-pill" onclick="window.openInstruments({ navMode: true })" style="cursor:pointer;" role="button" tabindex="0" aria-label="Przyrządy Nawigacja">
     <span class="hud-val" id="hud-sog">0.0 kt</span>
     <span class="hud-sep"></span>
     <span class="hud-val" id="hud-cog">---°</span>
@@ -163,24 +438,28 @@
   </div>
 
   <nav id="orca-tabbar">
-    <button class="tab-item" onclick="window.openModule && window.openModule('planer-rejsu', 'Planer Rejsu')">
-      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+<button class="tab-item" onclick="window.openModule('planer-rejsu', 'Planer Rejsu')">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
       <span>Planer</span>
     </button>
-    <button class="tab-item" onclick="window.openModule && window.openModule('okno-pogodowe', 'Pogoda 48h')">
+    <button class="tab-item" onclick="window.openModule('okno-pogodowe', 'Pogoda 48h')">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
       <span>Pogoda 48h</span>
     </button>
-    <button class="tab-item sos" onclick="window.openModule && window.openModule('mob-mayday', 'MOB')">
+    <button class="tab-item sos" onclick="window.openModule('mob-mayday', 'MOB / MAYDAY')">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="1"/></svg>
       <span>MOB/SOS</span>
     </button>
-    <button class="tab-item" id="tab-rec" onclick="window.toggleRecAndInstruments()">
+<button class="tab-item" id="tab-rec" onclick="window.toggleRecAndInstruments()">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/></svg>
       <span id="tab-rec-lbl">REC</span>
     </button>
-    <button class="tab-item" data-mod="anchor-watch" data-anchor-btn onclick="window.openModule && window.openModule('anchor-watch', 'Alarm Kotwiczny')">
-      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>
+<button class="tab-item" data-mod="anchor-watch" data-anchor-btn onclick="window.openModule('anchor-watch', 'Alarm Kotwiczny')">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="5" r="3"/>
+        <line x1="12" y1="22" x2="12" y2="8"/>
+        <path d="M5 12H2a10 10 0 0 0 20 0h-3"/>
+      </svg>
       <span>Kotwica</span>
     </button>
   </nav>
@@ -195,13 +474,43 @@
       </div>
     </div>
     <div class="sb-list">
-      <button class="sb-item" onclick="window.sbSelect('porty-pl', 'Porty PL')"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg><span>Porty</span></button>
-      <button class="sb-item" onclick="window.sbSelect('logbook', 'Logbook GPS')"><svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><span>Logbook</span></button>
-      <button class="sb-item" onclick="window.sbSelect('sar-drift', 'Dryf SAR')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg><span>Dryf SAR</span></button>
-      <button class="sb-item" onclick="window.sbSelect('colreg-lights', 'COLREG / IALA')"><svg viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><line x1="9" y1="18" x2="15" y2="18"/></svg><span>COLREG / IALA</span></button>
-      <button class="sb-item" onclick="window.sbSelect('nav-calc', 'Kalkulator Nav')"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/></svg><span>Kalkulator</span></button>
-      <button class="sb-item" onclick="window.sbSelect('anchor-watch', 'Alarm Kotwiczny')"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg><span>Alarm Kotwiczny</span></button>
+      <button class="sb-item" onclick="window.sbSelect('porty-pl', 'Porty PL')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>
+        <span>Porty</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('logbook', 'Logbook GPS')">
+        <svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>Logbook</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('sar-drift', 'Dryf SAR')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+        <span>Dryf SAR</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('colreg-lights', 'COLREG / IALA')">
+        <svg viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><line x1="9" y1="18" x2="15" y2="18"/></svg>
+        <span>COLREG / IALA</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('nav-calc', 'Kalkulator Nav')">
+        <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/></svg>
+        <span>Kalkulator</span>
+      </button>
+      <button class="sb-item" onclick="window.sbSelect('anchor-watch', 'Alarm Kotwiczny')">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>
+        <span>Alarm Kotwiczny</span>
+      </button>
     </div>
+  </aside>
+
+  <aside id="orca-drawer">
+    <div class="dr-grab"></div>
+    <div class="dr-header">
+      <span class="dr-title" id="dr-title">Narzędzie</span>
+      <div class="dr-controls">
+        <button class="dr-btn" id="dr-min-btn" onclick="window.toggleMinimizeDrawer()">Mapa</button>
+        <button class="dr-btn close" onclick="window.closeDrawer()">✕</button>
+      </div>
+    </div>
+    <div id="dr-body"></div>
   </aside>
 
   <script>
@@ -234,42 +543,29 @@
       const BATHY_URL = "https://" + ["ows", "emodnet-bathymetry", "eu"].join(".") +
         "/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&FORMAT=image/png&TRANSPARENT=true&LAYERS=emodnet:mean_atlas_land,emodnet:contours&CRS=EPSG:3857&STYLES=&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}";
 
-      const LOGBOOK_KEY = "nawiplex_logbook_v1";
-      let aisVisible = true, bhmwVisible = true;
+      let activeMod = null;
+      let aisVisible = true;
+      let bhmwVisible = true;
       let userCoords = [18.55, 54.55];
-      let liveSog = "0.0", liveCog = "---", liveHdg = null, hasAbsCompass = false, compassStarted = false;
+      let liveSog = "0.0", liveCog = "---", liveWind = "--", liveWave = "--";
       let daneStatkow = { type: "FeatureCollection", features: [] };
-      let lastDrawnKurs = null;
-      let gpsWatchId = null;
-
-      window.__recActive = false;
+      let wxSelectedCoords = null;
+window.__recActive = false;
       window.__recTrack = [];
       window.__recEvents = [];
-      window.__navActive = false;
-      window.__orcaLastPos = window.__orcaLastPos || null;
-
-      let recStartTime = null, recLastPush = 0, recLastPoint = null, recLastTickMs = null;
-      let recUnderwayMs = 0, recHoldMs = 0, recMaxSog = 0, recSogSum = 0, recSogCount = 0, recDistanceNm = 0;
+      let recStartTime = null;
+      let recLastPush = 0;
+      let recLastPoint = null;
+      let recLastTickMs = null;
+      let recUnderwayMs = 0;
+      let recHoldMs = 0;
+      let recMaxSog = 0;
+      let recSogSum = 0;
+      let recSogCount = 0;
+      let recDistanceNm = 0;
       let recWeatherStart = null;
-      let logEventMarkers = [], logPointPopup = null;
-      let activeDisplayedTrip = null;
-
-      function toRad(d) { return (d * Math.PI) / 180; }
-      function haversineNm(a, b) {
-        const R = 3440.065;
-        const dLat = toRad(b[1] - a[1]), dLon = toRad(b[0] - a[0]);
-        const x = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLon / 2) ** 2;
-        return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
-      }
-
-      function formatCoord(deg, isLat) {
-        const dir = isLat ? (deg >= 0 ? "N" : "S") : (deg >= 0 ? "E" : "W");
-        const abs = Math.abs(deg);
-        const d = Math.floor(abs);
-        const m = ((abs - d) * 60).toFixed(2);
-        return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`;
-      }
-
+      let logEventMarkers = [];
+      let logPointPopup = null;
       map = new maplibregl.Map({
         container: "map",
         style: STYLE_LIBERTY,
@@ -280,14 +576,15 @@
       document.addEventListener("click", (ev) => {
         const pop = document.getElementById("layers-pop");
         const fab = document.getElementById("fab-layers");
-        if (pop && pop.classList.contains("open") && !pop.contains(ev.target) && fab && !fab.contains(ev.target)) {
+        if (pop && pop.classList.contains("open") && !pop.contains(ev.target) && !fab.contains(ev.target)) {
           pop.classList.remove("open");
         }
       });
 
       const KOLORY = [
-        ["Zbiornikowiec", "#e03131"], ["Towarowy", "#1c7ed6"], ["Pasazerski", "#2f9e44"],
-        ["Rybacki", "#f08c00"], ["Holownik", "#7048e8"], ["Zaglowka", "#0ca678"],
+        ["Zbiornikowiec", "#e03131"], ["Towarowy", "#1c7ed6"],
+        ["Pasazerski", "#2f9e44"], ["Rybacki", "#f08c00"],
+        ["Holownik", "#7048e8"], ["Zaglowka", "#0ca678"],
         ["Jacht", "#0ca678"], ["Wojskowy", "#495057"], ["Flota Cieni", "#fcc419"]
       ];
       const wyrazenieKoloru = ["match", ["coalesce", ["get", "typ"], ""]];
@@ -296,19 +593,20 @@
       const predkosc = ["coalesce", ["get", "predkosc"], 0];
 
       function narysujStrzalke() {
-        const r = 64, c = document.createElement("canvas");
+        const r = 64;
+        const c = document.createElement("canvas");
         c.width = r; c.height = r;
         const ctx = c.getContext("2d");
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.moveTo(32, 4); ctx.lineTo(54, 58); ctx.lineTo(32, 46); ctx.lineTo(10, 58);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(32, 4); ctx.lineTo(54, 58);
+        ctx.lineTo(32, 46); ctx.lineTo(10, 58);
+        ctx.closePath(); ctx.fill();
         return ctx.getImageData(0, 0, r, r);
       }
 
       window.pokazPopupStatku = function(p, pozycja) {
-        if (!pozycja || !p) return;
+        if (!pozycja) return;
         const box = document.createElement("div");
         box.style.cssText = "font-size:12px;line-height:1.4;color:#0f172a;";
         const title = document.createElement("div");
@@ -328,16 +626,13 @@
       };
 
       async function odswiezStatki() {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 8000);
         try {
-          const r = await fetch(MAPA1_BASE + "/statki.geojson?t=" + Date.now(), { signal: ctrl.signal });
+          const r = await fetch(MAPA1_BASE + "/statki.geojson?t=" + Date.now());
           if (!r.ok) return;
           daneStatkow = await r.json();
           const src = map.getSource("statki");
           if (src) src.setData(daneStatkow);
-        } catch (_) {}
-        finally { clearTimeout(timer); }
+        } catch (e) {}
       }
 
       function dodajWarstwyMorskieIStatki() {
@@ -357,9 +652,7 @@
             filter: ["any", ["<=", predkosc, 0.5], [">=", predkosc, 100]],
             paint: {
               "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 4.5, 12, 6.5],
-              "circle-color": wyrazenieKoloru,
-              "circle-stroke-width": 1.2,
-              "circle-stroke-color": "#ffffff"
+              "circle-color": wyrazenieKoloru, "circle-stroke-width": 1.2, "circle-stroke-color": "#ffffff"
             }
           });
         }
@@ -371,81 +664,612 @@
               "icon-image": "strzalka",
               "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.2, 8, 0.28, 12, 0.42],
               "icon-rotate": ["case", ["<", ["coalesce", ["get", "kurs"], 360], 360], ["get", "kurs"], 0],
-              "icon-rotation-alignment": "map",
-              "icon-allow-overlap": true,
-              "icon-ignore-placement": true
+              "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true
             },
             paint: { "icon-color": wyrazenieKoloru, "icon-halo-color": "#ffffff", "icon-halo-width": 0.8 }
           });
         }
-        const vis = aisVisible ? "visible" : "none";
-        ["statki-postoj", "statki-ruch"].forEach(id => {
-          if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
-        });
-        lastDrawnKurs = null;
-        aktualizujMojaLodz();
-        if (window.__orcaActiveRoute) window.drawActiveRouteOnMap(window.__orcaActiveRoute);
-        if (activeDisplayedTrip) window.drawLogbookTrack(activeDisplayedTrip, { fit: false });
       }
 
+   // >>> START: POGODA 48H PRO JS >>>
+      function wxCodeToIcon(code) {
+        if (code === 0) return "☀️";
+        if (code <= 2) return "🌤️";
+        if (code === 3) return "☁️";
+        if (code >= 45 && code <= 48) return "🌫️";
+        if (code >= 51 && code <= 67) return "🌧️";
+        if (code >= 71 && code <= 77) return "🌨️";
+        if (code >= 80 && code <= 82) return "🌦️";
+        if (code >= 95) return "⛈️";
+        return "☁️";
+      }
+
+      function waveColor(m) {
+        if (m == null || Number.isNaN(m)) return "#64748b";
+        if (m < 0.6) return "#0ea5e9";
+        if (m < 1.2) return "#10b981";
+        if (m < 2.0) return "#f59e0b";
+        return "#ef4444";
+      }
+
+      function hypoSummary(waterTemp, airTemp, windKt) {
+        if (waterTemp == null || Number.isNaN(waterTemp)) return "Hipotermia: brak danych o wodzie";
+        const wc = airTemp != null && windKt != null ? (airTemp - windKt * 0.25).toFixed(1) : "–";
+        if (waterTemp <= 6) return `Hipotermia: Woda ${waterTemp.toFixed(1)}°C · Ryzyko wysokie: orient. <1h bez pianki · Odczuwalna ${wc}°C`;
+        if (waterTemp <= 12) return `Hipotermia: Woda ${waterTemp.toFixed(1)}°C · Ryzyko podwyższone · Odczuwalna ${wc}°C`;
+        return `Hipotermia: Woda ${waterTemp.toFixed(1)}°C · Umiarkowane wychłodzenie · Odczuwalna ${wc}°C`;
+      }
+
+      window.setWxPoint = function(lngLat, openDrawerIfWx = false) {
+        if (!lngLat) return;
+        wxSelectedCoords = [lngLat.lng, lngLat.lat];
+        const drawer = document.getElementById("orca-drawer");
+        const body = document.getElementById("dr-body");
+        if (body && (drawer?.classList.contains("open") || openDrawerIfWx)) {
+          window.renderWx48Strip(body);
+        }
+      };
+
+      function buildWindAxisSvg(hoursSlice, windArr, dirArr) {
+        const w = 360, h = 44, yLine = 28;
+        const n = hoursSlice.length;
+        const stepX = w / Math.max(1, n - 1);
+        let arrows = "";
+for (let i = 0; i < n; i += 2) {
+          const x = i * stepX;
+          const deg = typeof dirArr[i] === "number" ? (dirArr[i] + 180) % 360 : 180;
+          const kt = windArr[i];
+          const col = kt >= 25 ? "#dc2626" : kt >= 16 ? "#d97706" : "#0f766e";
+          arrows += `<g transform="translate(${x.toFixed(1)},${yLine}) rotate(${deg})">
+            <line x1="0" y1="-5" x2="0" y2="5" stroke="${col}" stroke-width="1.6" stroke-linecap="round"/>
+            <polyline points="-2.5,2.2 0,5.5 2.5,2.2" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>`;
+        }
+        const labelIdx = [0, 12, 24, 36, 48].filter(i => i < n);
+        const labels = labelIdx.map(i => {
+          const x = Math.min(w - 16, Math.max(12, i * stepX));
+          const kt = windArr[i] != null ? Math.round(windArr[i]) + "kt" : "–";
+          return `<text x="${x.toFixed(1)}" y="11" font-size="9.5" font-weight="800" fill="#0f172a" text-anchor="middle">${kt}</text>`;
+        }).join("");
+
+        return `<svg class="wx48-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+          <line x1="0" y1="${yLine}" x2="${w}" y2="${yLine}" stroke="#cbd5e1" stroke-width="1.2"/>
+          ${labels}
+          ${arrows}
+        </svg>`;
+      }
+
+      function buildWaveAxisSvg(waveArr) {
+        const w = 360, h = 42;
+        const n = waveArr.length;
+        const stepX = w / Math.max(1, n - 1);
+        const vals = waveArr.map(v => (typeof v === "number" && !Number.isNaN(v) ? v : 0));
+        const maxV = Math.max(0.8, ...vals);
+        const pts = vals.map((v, i) => {
+          const x = i * stepX;
+          const y = 34 - (v / maxV) * 20;
+          return [x, y, v];
+        });
+
+        let segs = "";
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [x1, y1, v1] = pts[i];
+          const [x2, y2] = pts[i + 1];
+          segs += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${waveColor(v1)}" stroke-width="2.4" stroke-linecap="round"/>`;
+        }
+        const labelIdx = [0, 12, 24, 36, 48].filter(i => i < pts.length);
+        const labels = labelIdx.map(i => {
+          const [x, y, v] = pts[i];
+          const lx = Math.min(w - 16, Math.max(14, x));
+          const ly = Math.max(10, y - 6);
+          return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="9.5" font-weight="800" fill="#0f172a" text-anchor="middle">${v.toFixed(1)}m</text>`;
+        }).join("");
+
+        return `<svg class="wx48-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+          ${segs}
+          ${labels}
+        </svg>`;
+      }
+
+      function buildRainBarsSvg(rainArr) {
+        const w = 360, h = 34;
+        const n = rainArr.length;
+        const bw = w / Math.max(1, n);
+        const vals = rainArr.map(v => (typeof v === "number" && !Number.isNaN(v) ? v : 0));
+        const maxR = Math.max(0.5, ...vals);
+        const bars = vals.map((v, i) => {
+          const bh = Math.max(2, (v / maxR) * 26);
+          const x = i * bw + 0.6;
+          const y = h - bh;
+          const fill = v > 0.05 ? "#3b82f6" : "#cbd5e1";
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1.8, bw - 1.4).toFixed(1)}" height="${bh.toFixed(1)}" rx="1" fill="${fill}"/>`;
+        }).join("");
+        return `<svg class="wx48-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">${bars}</svg>`;
+      }
+
+      window.renderWx48Strip = async function(container, offsetHours = 0) {
+        if (!container) return;
+        const coords = wxSelectedCoords || (Array.isArray(userCoords) ? userCoords : [18.60, 54.55]);
+        const lon = Number(coords[0]).toFixed(2);
+        const lat = Number(coords[1]).toFixed(2);
+
+        let box = container.querySelector("#wx48-strip");
+        if (!box) {
+          box = document.createElement("div");
+          box.id = "wx48-strip";
+          box.className = "wx48-strip";
+          box.innerHTML = `
+            <div class="wx48-head">
+              <span id="wx48-coord">Prognoza · ${lat}°N ${lon}°E</span>
+              <span class="wx48-head-right">
+                <span id="wx48-sun">☀️ – · 🌙 –</span>
+                <span id="wx48-status">ładowanie…</span>
+              </span>
+            </div>
+            <div class="wx48-grid" id="wx48-grid"></div>
+            <div class="wx48-axis-box">
+              <div class="wx48-axis-title"><span>Wiatr · kierunek ciągły (0–48h)</span><span id="wx48-wind-now">–</span></div>
+              <div id="wx48-wind-axis"></div>
+            </div>
+            <div class="wx48-axis-box">
+              <div class="wx48-axis-title"><span>Fala · profil wysokości</span><span id="wx48-wave-now">–</span></div>
+              <div id="wx48-wave-axis"></div>
+            </div>
+            <div class="wx48-axis-box">
+              <div class="wx48-axis-title"><span>Opady (mm/h)</span><span id="wx48-rain-now">–</span></div>
+              <div id="wx48-rain-axis"></div>
+              <div class="wx48-rain-labels" id="wx48-rain-labels"></div>
+            </div>
+            <div class="wx48-hypo" id="wx48-hypo">Hipotermia: ładowanie…</div>
+          `;
+          container.prepend(box);
+        } else {
+          const coordEl = box.querySelector("#wx48-coord");
+          if (coordEl) coordEl.textContent = `Prognoza · ${lat}°N ${lon}°E`;
+        }
+
+        const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
+        const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
+        const wUrl = `${apiW}?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,precipitation&daily=sunrise,sunset&wind_speed_unit=kn&forecast_days=3&timezone=Europe%2FWarsaw`;
+        const mUrl = `${apiM}?latitude=${lat}&longitude=${lon}&hourly=wave_height,sea_surface_temperature&forecast_days=3&timezone=Europe%2FWarsaw`;
+
+        try {
+          const [wRes, mRes] = await Promise.all([fetch(wUrl), fetch(mUrl)]);
+          const w = await wRes.json();
+          const m = await mRes.json();
+          const times = w?.hourly?.time || [];
+          if (!times.length) throw new Error("no data");
+
+          const sunEl = box.querySelector("#wx48-sun");
+          const sr = w?.daily?.sunrise?.[0];
+          const ss = w?.daily?.sunset?.[0];
+          if (sunEl && sr && ss) {
+            const fmt = (iso) => new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+            sunEl.textContent = `☀️ ${fmt(sr)} · 🌙 ${fmt(ss)}`;
+          }
+
+          const now = Date.now();
+          let baseIdx = 0;
+          let best = Infinity;
+          for (let i = 0; i < times.length; i++) {
+            const d = Math.abs(new Date(times[i]).getTime() - now);
+            if (d < best) { best = d; baseIdx = i; }
+          }
+          baseIdx = Math.min(baseIdx + Number(offsetHours || 0), times.length - 1);
+
+       const slotHours = [0, 6, 12, 18];
+          const nowDate = new Date(times[baseIdx]);
+          const upcomingSlots = [];
+
+          for (let dOff = 0; dOff <= 3 && upcomingSlots.length < 5; dOff++) {
+            for (const hr of slotHours) {
+              const dt = new Date(nowDate);
+              dt.setDate(dt.getDate() + dOff);
+              dt.setHours(hr, 0, 0, 0);
+              if (dt.getTime() < nowDate.getTime()) continue;
+
+              let bestIdx = baseIdx;
+              let bestDiff = Infinity;
+              for (let i = baseIdx; i < times.length; i++) {
+                const diff = Math.abs(new Date(times[i]).getTime() - dt.getTime());
+                if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+              }
+
+              const dayLabel = dOff === 0 ? "" : (dOff === 1 ? "Jutro " : `+${dOff}d `);
+              upcomingSlots.push({
+                label: `${dayLabel}${String(hr).padStart(2, "0")}:00`,
+                idx: bestIdx
+              });
+              if (upcomingSlots.length >= 5) break;
+            }
+          }
+
+          const grid = box.querySelector("#wx48-grid");
+          grid.innerHTML = upcomingSlots.map((slot, idxTile) => {
+            const code = w.hourly.weather_code?.[slot.idx];
+            const temp = w.hourly.temperature_2m?.[slot.idx];
+            return `
+              <div class="wx48-col ${idxTile === 0 ? "active" : ""}">
+                <div class="wx48-time">${slot.label}</div>
+                <div class="wx48-ico">${wxCodeToIcon(code)}</div>
+                <div class="wx48-temp">${temp != null ? Math.round(temp) + "°" : "–"}</div>
+              </div>
+            `;
+          }).join("");   
+
+          const sliceEnd = Math.min(baseIdx + 49, times.length);
+          const sliceTimes = times.slice(baseIdx, sliceEnd);
+          const windSlice = (w.hourly.wind_speed_10m || []).slice(baseIdx, sliceEnd);
+          const dirSlice = (w.hourly.wind_direction_10m || []).slice(baseIdx, sliceEnd);
+          const waveSlice = (m?.hourly?.wave_height || []).slice(baseIdx, sliceEnd);
+          const rainSlice = (w.hourly.precipitation || []).slice(baseIdx, sliceEnd);
+
+          box.querySelector("#wx48-wind-axis").innerHTML = buildWindAxisSvg(sliceTimes, windSlice, dirSlice);
+          box.querySelector("#wx48-wave-axis").innerHTML = buildWaveAxisSvg(waveSlice);
+          box.querySelector("#wx48-rain-axis").innerHTML = buildRainBarsSvg(rainSlice);
+
+const steps = [0, 12, 24, 36, 48].map(h => ({ h }));
+          box.querySelector("#wx48-rain-labels").innerHTML = steps.map(s => {
+            const idx = Math.min(s.h, rainSlice.length - 1);
+            const r = rainSlice[idx] ?? 0;
+            return `<span>${Number(r).toFixed(1)}mm</span>`;
+          }).join("");
+
+          const w0 = windSlice[0];
+          const m0 = waveSlice[0];
+          const r0 = rainSlice[0];
+          const t0 = w.hourly.temperature_2m?.[baseIdx];
+          const sst = m?.hourly?.sea_surface_temperature?.[baseIdx] ?? 5.2;
+
+          box.querySelector("#wx48-wind-now").textContent = w0 != null ? `${Math.round(w0)} kt` : "–";
+          box.querySelector("#wx48-wave-now").textContent = m0 != null ? `${Number(m0).toFixed(1)} m` : "–";
+          box.querySelector("#wx48-rain-now").textContent = r0 != null ? `${Number(r0).toFixed(1)} mm` : "0.0 mm";
+          box.querySelector("#wx48-hypo").textContent = hypoSummary(Number(sst), t0, w0);
+
+          const st = box.querySelector("#wx48-status");
+          if (st) st.textContent = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+        } catch (_) {
+          const st = box.querySelector("#wx48-status");
+          if (st) st.textContent = "błąd API";
+        }
+      };
+// <<< END: POGODA 48H PRO JS <<<
       map.on("style.load", dodajWarstwyMorskieIStatki);
 
       map.on("load", () => {
         ["statki-postoj", "statki-ruch"].forEach((id) => {
-          map.on("click", id, (ev) => {
-            const feat = ev.features && ev.features[0];
-            if (feat) window.pokazPopupStatku(feat.properties, ev.lngLat);
-          });
-          map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
-          map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
+          map.on("click", id, (ev) => window.pokazPopupStatku(ev.features[0].properties, ev.lngLat));
+          map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
+          map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
         });
+
         map.on("click", (ev) => {
-          const layers = ["statki-postoj", "statki-ruch"].filter(id => map.getLayer(id));
-          const hits = layers.length ? map.queryRenderedFeatures(ev.point, { layers }) : [];
-          if (hits && hits.length) return;
-          window.dispatchEvent(new CustomEvent("nawiplex:map-click", { detail: { lngLat: ev.lngLat } }));
+          if (activeMod && activeMod.id === "okno-pogodowe") {
+            const hits = map.queryRenderedFeatures(ev.point, { layers: ["statki-postoj", "statki-ruch"].filter(id => map.getLayer(id)) });
+            if (hits && hits.length) return;
+            window.setWxPoint(ev.lngLat, true);
+          }
         });
+
         odswiezStatki();
         setInterval(odswiezStatki, 120000);
+        updateLiveWx();
         setTimeout(() => {
-          if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") window.BALTYK_API.setStrefy(bhmwVisible);
+          if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") {
+            window.BALTYK_API.setStrefy(true);
+          }
         }, 1200);
       });
 
       window.toggleSidebar = function(force) {
-        const sb = document.getElementById("orca-sidebar"), bd = document.getElementById("side-backdrop");
+        const sb = document.getElementById("orca-sidebar");
+        const bd = document.getElementById("side-backdrop");
         const open = force !== undefined ? force : !sb.classList.contains("open");
         sb.classList.toggle("open", open);
         bd.classList.toggle("open", open);
       };
+
       window.sbSelect = function(modId, title) {
         window.toggleSidebar(false);
-        if (typeof window.openModule === "function") window.openModule(modId, title);
+        window.openModule(modId, title);
       };
+
       window.toggleLayersPop = function() {
         document.getElementById("rec-pop").classList.remove("open");
         document.getElementById("layers-pop").classList.toggle("open");
       };
-      window.triggerRecFromBar = function() { window.toggleRecAndInstruments(); };
+
+      window.toggleRecPop = function() {
+        document.getElementById("layers-pop").classList.remove("open");
+        document.getElementById("rec-pop").classList.toggle("open");
+      };
+
+window.triggerRecFromBar = function() {
+        window.toggleRecAndInstruments();
+      };
+
       window.openInstrumentsFromRec = function() {
         document.getElementById("rec-pop").classList.remove("open");
-        if (typeof window.openInstruments === "function") window.openInstruments();
+        window.openInstruments();
       };
+
+      window.openModule = function(modId, fallbackTitle) {
+        document.getElementById("layers-pop").classList.remove("open");
+        document.getElementById("rec-pop").classList.remove("open");
+const mods = window.SKIPPER_MODULES || [];
+        const mod = mods.find(m => m.id === modId);
+        const body = document.getElementById("dr-body");
+        const titleEl = document.getElementById("dr-title");
+        const drawer = document.getElementById("orca-drawer");
+
+        if (activeMod && typeof activeMod.onClose === "function") {
+          try { activeMod.onClose(map); } catch (e) {}
+        }
+
+        if (drawer) drawer.setAttribute("data-mod", modId || "");
+const isAnchor = modId === "anchor-watch";
+        const hdr = drawer ? drawer.querySelector(".dr-header") : null;
+        if (hdr) hdr.style.display = isAnchor ? "none" : "";
+        body.innerHTML = "";
+        titleEl.textContent = (modId === "okno-pogodowe")
+          ? "Pogoda 48h + Hipotermia"
+          : ((mod && mod.title) ? mod.title : fallbackTitle);
+        activeMod = mod || null;
+
+        if (mod && typeof mod.render === "function") {
+          try { mod.render(body, map); } catch (e) {
+            body.innerHTML = "<p style='color:#dc2626'>Błąd modułu: " + e.message + "</p>";
+          }
+        } else {
+          body.innerHTML = "<p style='color:#64748b'>Ładowanie modułu...</p>";
+        }
+
+        if (modId === "okno-pogodowe") {
+          wxSelectedCoords = null;
+          if (typeof window.renderWx48Strip === "function") {
+            window.renderWx48Strip(body);
+          }
+
+          setTimeout(() => {
+            body.querySelectorAll("button").forEach((btn) => {
+              if (/odśwież\s*48/i.test(btn.textContent || "")) {
+                const row = btn.parentElement;
+                if (row && row.children.length <= 2 && /punkt/i.test(row.textContent || "")) {
+                  row.style.display = "none";
+                } else {
+                  btn.style.display = "none";
+                }
+              }
+            });
+          }, 80);
+        }
+
+        drawer.classList.remove("minimized");
+        drawer.classList.add("open");
+document.getElementById("dr-min-btn").textContent = "Mapa";
+      };
+
+function getRouteGuidance(coords) {
+        const route = window.__orcaActiveRoute;
+        if (!route || !Array.isArray(route.wps) || route.wps.length < 2) return null;
+
+        const wps = route.wps;
+        let idx = Math.min(route.activeLegIdx || 0, wps.length - 2);
+        const cur = Array.isArray(coords) && coords.length >= 2 ? coords : wps[idx];
+        let target = wps[idx + 1];
+
+        const toRad = d => (d * Math.PI) / 180;
+        const toDeg = r => (r * 180) / Math.PI;
+        const distNm = (a, b) => haversineNm(a, b);
+
+        if (idx < wps.length - 2 && distNm(cur, target) < 0.15) {
+          route.activeLegIdx = idx + 1;
+          idx = route.activeLegIdx;
+          target = wps[idx + 1];
+        }
+
+        const dLon = toRad(target[0] - cur[0]);
+        const y = Math.sin(dLon) * Math.cos(toRad(target[1]));
+        const x = Math.cos(toRad(cur[1])) * Math.sin(toRad(target[1])) -
+                  Math.sin(toRad(cur[1])) * Math.cos(toRad(target[1])) * Math.cos(dLon);
+        const brg = (toDeg(Math.atan2(y, x)) + 360) % 360;
+
+        const hdg = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? liveHdg
+          : (liveCog !== "---" ? parseFloat(liveCog) : 0);
+
+        const diff = ((brg - hdg + 540) % 360) - 180;
+        const rngNm = distNm(cur, target);
+
+        return {
+          leg: idx + 1,
+          totalLegs: wps.length - 1,
+          brg: Math.round(brg),
+          diff: Math.round(diff),
+          rngNm: Number(rngNm.toFixed(2)),
+          coords: cur
+        };
+      }
+
+function buildCompassTicksSvg() {
+        const cx = 140, cy = 140, rOuter = 122;
+        const labels = new Set([30, 60, 120, 150, 210, 240, 300, 330]);
+        const cardinals = { 0: "N", 90: "E", 180: "S", 270: "W" };
+        let out = "";
+
+        for (let deg = 0; deg < 360; deg += 5) {
+          const rad = ((deg - 90) * Math.PI) / 180;
+          const isMajor = deg % 30 === 0;
+          const isMid = deg % 15 === 0;
+          const len = isMajor ? 12 : (isMid ? 8 : 5);
+          const x1 = cx + (rOuter - len) * Math.cos(rad);
+          const y1 = cy + (rOuter - len) * Math.sin(rad);
+          const x2 = cx + rOuter * Math.cos(rad);
+          const y2 = cy + rOuter * Math.sin(rad);
+          out += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isMajor ? "#334155" : "#94a3b8"}" stroke-width="${isMajor ? "1.8" : "1"}"/>`;
+
+          if (cardinals[deg]) {
+            const rTxt = rOuter - 26;
+            const tx = cx + rTxt * Math.cos(rad);
+            const ty = cy + rTxt * Math.sin(rad);
+            const fill = deg === 0 ? "#dc2626" : "#0f172a";
+            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="${fill}" font-size="14" font-weight="800" text-anchor="middle" dominant-baseline="central">${cardinals[deg]}</text>`;
+          } else if (labels.has(deg)) {
+            const rTxt = rOuter - 25;
+            const tx = cx + rTxt * Math.cos(rad);
+            const ty = cy + rTxt * Math.sin(rad);
+            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#475569" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central">${deg}</text>`;
+          }
+        }
+        return out;
+      }
+
+      window.updateInstrumentsNav = function() {
+        const g = getRouteGuidance(userCoords);
+        const hdgNum = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? ((Math.round(liveHdg) % 360) + 360) % 360
+          : (liveCog !== "---" ? ((Math.round(parseFloat(liveCog)) % 360) + 360) % 360 : 0);
+
+        const hdgLabel = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
+          ? `${String(hdgNum).padStart(3, "0")}°`
+          : (liveCog !== "---" ? `${liveCog}°` : "---°");
+
+        const roseGroup = document.getElementById("inst-rose-rot");
+        if (roseGroup) {
+          roseGroup.setAttribute("transform", `rotate(${-hdgNum} 140 140)`);
+        }
+
+        const targetMarker = document.getElementById("inst-target-marker");
+        const targetInfo = document.getElementById("inst-target-info");
+        const legInfo = document.getElementById("inst-leg-info");
+
+        if (g && typeof g.brg === "number") {
+          const relBrg = ((g.brg - hdgNum) % 360 + 360) % 360;
+          if (targetMarker) {
+            targetMarker.style.display = "";
+            targetMarker.setAttribute("transform", `rotate(${relBrg} 140 140)`);
+          }
+          if (targetInfo) targetInfo.textContent = `${String(g.brg).padStart(3, "0")}°`;
+          if (legInfo) legInfo.textContent = `WP${g.leg}→${g.leg + 1} · ${g.rngNm} Mm`;
+        } else {
+          if (targetMarker) targetMarker.style.display = "none";
+          if (targetInfo) targetInfo.textContent = "---°";
+          if (legInfo) legInfo.textContent = "Brak trasy";
+        }
+
+        const sogEl = document.getElementById("inst-sog");
+        if (sogEl) sogEl.textContent = liveSog;
+
+        const courseEl = document.getElementById("inst-course-val");
+        if (courseEl) courseEl.textContent = hdgLabel;
+
+        const posEl = document.getElementById("inst-pos");
+        if (posEl) {
+          posEl.textContent = `φ ${formatCoord(userCoords[1], true)}  ·  λ ${formatCoord(userCoords[0], false)}`;
+        }
+      };
+
+      window.openInstruments = function(opts) {
+        const navMode = !!(opts && opts.navMode);
+        document.getElementById("layers-pop").classList.remove("open");
+        document.getElementById("rec-pop").classList.remove("open");
+        if (activeMod && typeof activeMod.onClose === "function" && !navMode) {
+          try { activeMod.onClose(map); } catch (e) {}
+        }
+        if (!navMode) activeMod = null;
+        document.getElementById("dr-title").textContent = navMode ? "Przyrządy · Nawigacja" : "Przyrządy";
+
+        const body = document.getElementById("dr-body");
+        body.innerHTML = `
+          <div class="inst-wrap">
+            <div class="inst-dial-card">
+              <div class="inst-dial-meta">
+                <span id="inst-leg-info">Brak trasy</span>
+                <span>Cel: <b id="inst-target-info">---°</b></span>
+              </div>
+              <div class="inst-dial-stage">
+                <svg class="inst-dial-svg" viewBox="0 0 280 280" aria-hidden="true">
+                  <circle cx="140" cy="140" r="122" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+                  <circle cx="140" cy="140" r="92" fill="none" stroke="rgba(15,23,42,0.12)" stroke-width="1"/>
+                  <g id="inst-rose-rot">
+                    ${buildCompassTicksSvg()}
+                  </g>
+                  <path d="M140 62 C156 92, 162 134, 158 194 L122 194 C118 134, 124 92, 140 62 Z"
+                        fill="rgba(100,116,139,0.14)" stroke="#64748b" stroke-width="1.6"/>
+                  <g id="inst-target-marker" style="display:none;">
+                    <polygon points="140,6 131,26 140,20 149,26" fill="#16a34a" stroke="#ffffff" stroke-width="1.2"/>
+                  </g>
+                  <line x1="140" y1="2" x2="140" y2="29" stroke="#ea580c" stroke-width="3.5" stroke-linecap="round"/>
+                </svg>
+                <div class="inst-dial-center">
+                  <div class="inst-dial-course" id="inst-course-val">---°</div>
+                  <div class="inst-dial-sog" id="inst-sog">${liveSog}</div>
+                  <div class="inst-dial-unit">kt</div>
+                </div>
+              </div>
+              <div class="inst-pos-sub" id="inst-pos">φ ${formatCoord(userCoords[1], true)}  ·  λ ${formatCoord(userCoords[0], false)}</div>
+            </div>
+          </div>
+        `;
+
+        window.updateInstrumentsNav();
+        const drawer = document.getElementById("orca-drawer");
+        if (drawer) drawer.setAttribute("data-mod", "instruments");
+        drawer.classList.remove("minimized");
+        drawer.classList.add("open");
+        document.getElementById("dr-min-btn").textContent = "Mapa";
+      };
+
+
+
+      window.pokazSzczegoly = function(tytul, elementDOM) {
+        const body = document.getElementById("dr-body");
+        document.getElementById("dr-title").textContent = tytul || "Dryf SAR";
+        body.innerHTML = "";
+        if (elementDOM instanceof Node) body.appendChild(elementDOM);
+        else if (typeof elementDOM === "string") body.innerHTML = elementDOM;
+        const drawer = document.getElementById("orca-drawer");
+        if (drawer) drawer.setAttribute("data-mod", "details");
+        drawer.classList.remove("minimized");
+        drawer.classList.add("open");
+      };
+
+      window.closeDrawer = function() {
+        if (activeMod && typeof activeMod.onClose === "function") {
+          try { activeMod.onClose(map); } catch (e) {}
+        }
+        activeMod = null;
+        document.getElementById("orca-drawer").classList.remove("open", "minimized");
+      };
+
+      window.toggleMinimizeDrawer = function() {
+        const drawer = document.getElementById("orca-drawer");
+        const btn = document.getElementById("dr-min-btn");
+        drawer.classList.toggle("minimized");
+        btn.textContent = drawer.classList.contains("minimized") ? "Panel" : "Mapa";
+      };
+
       window.toggleAIS = function() {
         aisVisible = !aisVisible;
         const b = document.getElementById("badge-ais");
         b.textContent = aisVisible ? "ON" : "OFF";
         b.classList.toggle("on", aisVisible);
         const vis = aisVisible ? "visible" : "none";
-        ["statki-postoj", "statki-ruch"].forEach(id => { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis); });
+        ["statki-postoj", "statki-ruch"].forEach(id => {
+          if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+        });
       };
+
       window.toggleBHMW = function() {
         bhmwVisible = !bhmwVisible;
         const b = document.getElementById("badge-bhmw");
         b.textContent = bhmwVisible ? "ON" : "OFF";
         b.classList.toggle("on", bhmwVisible);
-        if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") window.BALTYK_API.setStrefy(bhmwVisible);
+        if (window.BALTYK_API && typeof window.BALTYK_API.setStrefy === "function") {
+          window.BALTYK_API.setStrefy(bhmwVisible);
+        }
       };
+
       window.toggleNight = function() {
         const on = document.body.classList.toggle("night-vision");
         const b = document.getElementById("badge-night");
@@ -453,21 +1277,41 @@
         b.classList.toggle("red", on);
       };
 
+      function formatCoord(deg, isLat) {
+        const dir = isLat ? (deg >= 0 ? "N" : "S") : (deg >= 0 ? "E" : "W");
+        const abs = Math.abs(deg);
+        const d = Math.floor(abs);
+        const m = ((abs - d) * 60).toFixed(2);
+        return `${String(d).padStart(isLat ? 2 : 3, "0")}°${m.padStart(5, "0")}'${dir}`;
+      }
+
+      let lastDrawnKurs = null;
+
       function aktualizujMojaLodz() {
         if (!map || !map.isStyleLoaded()) return;
         const kurs = (typeof liveHdg === "number" && !Number.isNaN(liveHdg))
           ? Math.round(liveHdg)
           : (liveCog !== "---" ? Math.round(parseFloat(liveCog)) : 0);
+
         const geo = {
           type: "FeatureCollection",
-          features: [{ type: "Feature", geometry: { type: "Point", coordinates: userCoords }, properties: { kurs } }]
+          features: [{
+            type: "Feature",
+            geometry: { type: "Point", coordinates: userCoords },
+            properties: { kurs: kurs }
+          }]
         };
+
         const src = map.getSource("moja-lodz");
         if (!src) {
-          if (!map.hasImage("strzalka")) map.addImage("strzalka", narysujStrzalke(), { sdf: true });
+          if (!map.hasImage("strzalka")) {
+            map.addImage("strzalka", narysujStrzalke(), { sdf: true });
+          }
           map.addSource("moja-lodz", { type: "geojson", data: geo });
           map.addLayer({
-            id: "moja-lodz-ikona", type: "symbol", source: "moja-lodz",
+            id: "moja-lodz-ikona",
+            type: "symbol",
+            source: "moja-lodz",
             layout: {
               "icon-image": "strzalka",
               "icon-size": 0.45,
@@ -476,17 +1320,28 @@
               "icon-allow-overlap": true,
               "icon-ignore-placement": true
             },
-            paint: { "icon-color": "#0066ff", "icon-halo-color": "#ffffff", "icon-halo-width": 1.8 }
+            paint: {
+              "icon-color": "#0066ff",
+              "icon-halo-color": "#ffffff",
+              "icon-halo-width": 1.8
+            }
           });
           lastDrawnKurs = kurs;
           return;
         }
+
         src.setData(geo);
+
         if (map.getLayer("moja-lodz-ikona") && kurs !== lastDrawnKurs) {
           map.setLayoutProperty("moja-lodz-ikona", "icon-rotate", kurs);
           lastDrawnKurs = kurs;
         }
       }
+
+      map.on("style.load", () => {
+        lastDrawnKurs = null;
+        aktualizujMojaLodz();
+      });
 
       window.centerGPS = function() {
         enablePhoneCompass();
@@ -494,8 +1349,14 @@
         map.flyTo({ center: userCoords, zoom: 13 });
       };
 
+      let liveHdg = null;
+      let hasAbsCompass = false;
+      let compassStarted = false;
+
       function getScreenAngle() {
-        if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
+        if (screen.orientation && typeof screen.orientation.angle === "number") {
+          return screen.orientation.angle;
+        }
         return (typeof window.orientation === "number") ? window.orientation : 0;
       }
 
@@ -505,17 +1366,15 @@
           : liveCog;
         const hudCog = document.getElementById("hud-cog");
         if (hudCog) hudCog.textContent = `${val}°`;
+        const instCog = document.getElementById("inst-cog");
+        if (instCog) instCog.textContent = `${val}°`;
+        if (typeof window.updateInstrumentsNav === "function") window.updateInstrumentsNav();
         aktualizujMojaLodz();
-        window.dispatchEvent(new CustomEvent("nawiplex:telemetry", {
-          detail: {
-            coords: userCoords, sog: liveSog, cog: liveCog, hdg: liveHdg,
-            fmtLat: formatCoord(userCoords[1], true), fmtLon: formatCoord(userCoords[0], false)
-          }
-        }));
       }
 
       function handleCompassOrientation(ev) {
         let heading = null;
+
         if (typeof ev.webkitCompassHeading === "number" && !Number.isNaN(ev.webkitCompassHeading)) {
           heading = ev.webkitCompassHeading;
         } else if (ev.type === "deviceorientationabsolute" && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
@@ -524,6 +1383,7 @@
         } else if (!hasAbsCompass && ev.absolute === true && typeof ev.alpha === "number" && !Number.isNaN(ev.alpha)) {
           heading = (360 - ev.alpha + getScreenAngle()) % 360;
         }
+
         if (heading === null) return;
         liveHdg = ((heading % 360) + 360) % 360;
         applyCourseToHud();
@@ -532,23 +1392,32 @@
       async function enablePhoneCompass() {
         if (compassStarted) return;
         try {
-          if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+          if (
+            typeof DeviceOrientationEvent !== "undefined" &&
+            typeof DeviceOrientationEvent.requestPermission === "function"
+          ) {
             const res = await DeviceOrientationEvent.requestPermission();
             if (res !== "granted") return;
           }
           compassStarted = true;
           window.addEventListener("deviceorientationabsolute", handleCompassOrientation, true);
           window.addEventListener("deviceorientation", handleCompassOrientation, true);
-        } catch (_) {}
+        } catch (e) {}
       }
 
-      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission !== "function") {
+      if (
+        typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission !== "function"
+      ) {
         enablePhoneCompass();
       }
+
       document.addEventListener("pointerdown", function onceCompass() {
         enablePhoneCompass();
         document.removeEventListener("pointerdown", onceCompass);
       }, { passive: true });
+
+     window.__orcaLastPos = window.__orcaLastPos || null;
 
       window.publishOrcaPos = function(lng, lat, accuracy, heading, speed) {
         const pos = {
@@ -562,41 +1431,61 @@
           timestamp: Date.now()
         };
         window.__orcaLastPos = pos;
-        userCoords = [pos.coords.longitude, pos.coords.latitude];
         window.dispatchEvent(new CustomEvent("orca:pos", { detail: pos }));
-        applyCourseToHud();
       };
 
       if ("geolocation" in navigator) {
-        gpsWatchId = navigator.geolocation.watchPosition(
-          pos => {
-            const { latitude, longitude, accuracy, speed, heading } = pos.coords;
-            userCoords = [longitude, latitude];
-            window.publishOrcaPos(longitude, latitude, accuracy, heading, speed);
-            const sogKt = speed != null ? speed * 1.94384 : 0;
-            liveSog = speed != null ? sogKt.toFixed(1) : "0.0";
-            liveCog = (heading != null && !Number.isNaN(heading)) ? String(Math.round(heading)).padStart(3, "0") : "---";
-            const hudSog = document.getElementById("hud-sog");
-            if (hudSog) hudSog.textContent = `${liveSog} kt`;
-            applyCourseToHud();
-            recordTrackPoint(longitude, latitude, sogKt, heading);
-          },
-          () => {},
-          { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
-        );
+        navigator.geolocation.watchPosition(pos => {
+          const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+          userCoords = [longitude, latitude];
+          window.publishOrcaPos(longitude, latitude, accuracy, heading, speed);
+          liveSog = speed != null ? (speed * 1.94384).toFixed(1) : "0.0";
+          liveCog = heading != null ? String(Math.round(heading)).padStart(3, "0") : "---";
+          document.getElementById("hud-sog").textContent = `${liveSog} kt`;
+          const iSog = document.getElementById("inst-sog");
+          if (iSog) iSog.textContent = liveSog;
+          applyCourseToHud();
+          recordTrackPoint(longitude, latitude, speed != null ? speed * 1.94384 : 0, heading);
+        }, null, { enableHighAccuracy: true });
+      }
+      async function updateLiveWx() {
+        const c = map.getCenter();
+        const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
+        const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
+        try {
+          const [wRes, mRes] = await Promise.all([
+            fetch(`${apiW}?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wind_speed_10m&wind_speed_unit=kn`),
+            fetch(`${apiM}?latitude=${c.lat.toFixed(2)}&longitude=${c.lng.toFixed(2)}&current=wave_height`)
+          ]);
+          const w = await wRes.json();
+          const m = await mRes.json();
+          if (w.current) liveWind = Math.round(w.current.wind_speed_10m);
+          if (m.current && m.current.wave_height != null) liveWave = m.current.wave_height.toFixed(1);
+        } catch (e) {}
+      }
+      // >>> START: REC + LOGBOOK FUNCTIONS >>>
+      const LOGBOOK_KEY = "nawiplex_logbook_v1";
+
+      function toRad(d) { return (d * Math.PI) / 180; }
+      function haversineNm(a, b) {
+        const R = 3440.065;
+        const dLat = toRad(b[1] - a[1]);
+        const dLon = toRad(b[0] - a[0]);
+        const x = Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
       }
 
       async function fetchWeatherAt(lng, lat) {
         const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
         const apiM = "https://" + ["marine-api", "open-meteo", "com"].join(".") + "/v1/marine";
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 7000);
         try {
           const [wRes, mRes] = await Promise.all([
-            fetch(`${apiW}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wind_speed_10m,temperature_2m&wind_speed_unit=kn`, { signal: ctrl.signal }),
-            fetch(`${apiM}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wave_height`, { signal: ctrl.signal })
+            fetch(`${apiW}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wind_speed_10m,temperature_2m&wind_speed_unit=kn`),
+            fetch(`${apiM}?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=wave_height`)
           ]);
-          const w = await wRes.json(), m = await mRes.json();
+          const w = await wRes.json();
+          const m = await mRes.json();
           return {
             wind: w?.current?.wind_speed_10m != null ? Math.round(w.current.wind_speed_10m) : null,
             temp: w?.current?.temperature_2m != null ? Math.round(w.current.temperature_2m) : null,
@@ -604,13 +1493,12 @@
           };
         } catch (_) {
           return null;
-        } finally {
-          clearTimeout(timer);
         }
       }
 
       function syncRecButtonUI() {
-        const btn = document.getElementById("tab-rec"), lbl = document.getElementById("tab-rec-lbl");
+        const btn = document.getElementById("tab-rec");
+        const lbl = document.getElementById("tab-rec-lbl");
         if (btn) {
           btn.classList.toggle("rec-running", Boolean(window.__recActive));
           btn.classList.toggle("active", Boolean(window.__recActive));
@@ -620,55 +1508,68 @@
 
       function recordTrackPoint(lng, lat, sogKt, cogDeg) {
         if (!window.__recActive) return;
-        const now = Date.now(), pt = [Number(lng), Number(lat)];
+        const now = Date.now();
+        const pt = [Number(lng), Number(lat)];
+
         if (recLastTickMs != null) {
           const dt = Math.max(0, now - recLastTickMs);
-          if (Boolean(window.__anchorWatchActive || window.__mobActive)) recHoldMs += dt;
+          const onHold = Boolean(window.__anchorWatchActive || window.__mobActive);
+          if (onHold) recHoldMs += dt;
           else recUnderwayMs += dt;
         }
         recLastTickMs = now;
+
         if (recLastPoint) {
           const d = haversineNm(recLastPoint, pt);
           if (d >= 0.001 && d < 5) recDistanceNm += d;
         }
         recLastPoint = pt;
+
         const sogNum = Number(sogKt);
         if (!Number.isNaN(sogNum) && sogNum >= 0) {
           if (sogNum > recMaxSog) recMaxSog = sogNum;
           recSogSum += sogNum;
           recSogCount += 1;
         }
+
         if (now - recLastPush >= 2000 || window.__recTrack.length === 0) {
           recLastPush = now;
           window.__recTrack.push({
-            lon: pt[0], lat: pt[1],
+            lon: pt[0],
+            lat: pt[1],
             t: new Date(now).toISOString(),
             sog: Number.isNaN(sogNum) ? 0 : Number(sogNum.toFixed(1)),
             cog: cogDeg ?? null
           });
-          if (!window.__recLastWxAt || now - window.__recLastWxAt >= 900000) {
+
+          if (!window.__recLastWxAt || now - window.__recLastWxAt >= 15 * 60 * 1000) {
             window.__recLastWxAt = now;
             const lastPt = window.__recTrack[window.__recTrack.length - 1];
-            fetchWeatherAt(pt[0], pt[1]).then(wx => { if (wx && lastPt) lastPt.wx = wx; });
+            fetchWeatherAt(pt[0], pt[1]).then(wx => {
+              if (wx && lastPt) lastPt.wx = wx;
+            });
           }
         }
       }
 
       window.getLiveLogbookSnapshot = function() {
         if (!window.__recActive) return null;
-        const now = Date.now(), dt = recLastTickMs != null ? Math.max(0, now - recLastTickMs) : 0;
+        const now = Date.now();
+        const dt = recLastTickMs != null ? Math.max(0, now - recLastTickMs) : 0;
         const onHold = Boolean(window.__anchorWatchActive || window.__mobActive);
         return {
-          id: "__LIVE__", isLive: true,
+          id: "__LIVE__",
+          isLive: true,
           name: "Rejs " + new Date(recStartTime || now).toLocaleDateString("pl-PL"),
-          startIso: new Date(recStartTime || now).toISOString(), endIso: null,
+          startIso: new Date(recStartTime || now).toISOString(),
+          endIso: null,
           distanceNm: Number(recDistanceNm.toFixed(2)),
           underwayMs: recUnderwayMs + (onHold ? 0 : dt),
           holdMs: recHoldMs + (onHold ? dt : 0),
           maxSog: Number(recMaxSog.toFixed(1)),
           avgSog: recSogCount ? Number((recSogSum / recSogCount).toFixed(1)) : 0,
-          points: window.__recTrack.slice(),
-          events: window.__recEvents.slice(),
+          points: (window.__recTrack || []).slice(),
+          events: (window.__recEvents || []).slice(),
           weatherStart: recWeatherStart,
           weatherEnd: null
         };
@@ -677,12 +1578,17 @@
       window.addLogNote = function(text) {
         const clean = String(text || "").trim();
         if (!clean) return;
-        window.__recEvents.push({ type: "NOTATKA", text: clean, lon: userCoords[0], lat: userCoords[1], t: new Date().toISOString() });
+        window.__recEvents.push({
+          type: "NOTATKA",
+          text: clean,
+          lon: userCoords[0],
+          lat: userCoords[1],
+          t: new Date().toISOString()
+        });
         window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
       };
 
       window.clearLogbookMapTrack = function() {
-        activeDisplayedTrip = null;
         logEventMarkers.forEach(m => m.remove());
         logEventMarkers = [];
         if (logPointPopup) { logPointPopup.remove(); logPointPopup = null; }
@@ -691,89 +1597,161 @@
         if (map.getSource("logbook-track-src")) map.removeSource("logbook-track-src");
       };
 
-      window.drawLogbookTrack = function(trip, opts) {
-        if (!map || !map.isStyleLoaded() || !trip || !Array.isArray(trip.points) || trip.points.length < 2) return;
-        const shouldFit = !(opts && opts.fit === false);
-        activeDisplayedTrip = trip;
-        logEventMarkers.forEach(m => m.remove());
-        logEventMarkers = [];
-        if (logPointPopup) { logPointPopup.remove(); logPointPopup = null; }
+      window.drawLogbookTrack = function(trip) {
+        if (!map || !trip || !Array.isArray(trip.points) || trip.points.length < 2) return;
+        window.clearLogbookMapTrack();
+
         const coords = trip.points.map(p => [Number(p.lon), Number(p.lat)]);
         const geo = { type: "Feature", geometry: { type: "LineString", coordinates: coords } };
-        if (map.getSource("logbook-track-src")) map.getSource("logbook-track-src").setData(geo);
-        else {
+
+        if (map.getSource("logbook-track-src")) {
+          map.getSource("logbook-track-src").setData(geo);
+        } else {
           map.addSource("logbook-track-src", { type: "geojson", data: geo });
-          map.addLayer({ id: "logbook-track-line", type: "line", source: "logbook-track-src", paint: { "line-color": "#0066ff", "line-width": 3.5 } });
+          map.addLayer({
+            id: "logbook-track-line",
+            type: "line",
+            source: "logbook-track-src",
+            paint: { "line-color": "#0066ff", "line-width": 3.5 }
+          });
         }
-        if (shouldFit) {
-          const bounds = new maplibregl.LngLatBounds();
-          coords.forEach(c => bounds.extend(c));
-          map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+
+        const bounds = new maplibregl.LngLatBounds();
+        coords.forEach(c => bounds.extend(c));
+        map.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+
+        if (!map.__logTrackClickBound) {
+          map.__logTrackClickBound = true;
+          map.on("click", "logbook-track-line", (e) => {
+            const lngLat = e.lngLat;
+            const timeTxt = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+            if (logPointPopup) logPointPopup.remove();
+            logPointPopup = new maplibregl.Popup({ maxWidth: "220px" })
+              .setLngLat(lngLat)
+              .setHTML(`<div style="font-size:12px;color:#0f172a;"><b>Punkt śladu</b><br>${lngLat.lat.toFixed(5)}°N, ${lngLat.lng.toFixed(5)}°E<br><span style="color:#64748b;">Kliknięto ${timeTxt}</span></div>`)
+              .addTo(map);
+          });
         }
+
         (trip.events || []).forEach(ev => {
           const el = document.createElement("div");
-          el.style.cssText = "background:#dc2626;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 6px;font-size:10px;font-weight:800;";
+          el.style.cssText = "background:#dc2626;color:#fff;border:2px solid #fff;border-radius:999px;padding:2px 6px;font-size:10px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.35);";
           el.textContent = ev.type === "MOB" ? "MOB" : "!";
-          logEventMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([Number(ev.lon), Number(ev.lat)]).addTo(map));
+          const m = new maplibregl.Marker({ element: el })
+            .setLngLat([Number(ev.lon), Number(ev.lat)])
+            .setPopup(new maplibregl.Popup().setHTML(`<div style="font-size:12px;color:#0f172a;"><b>${ev.type || "NOTATKA"}</b><br>${ev.text || ""}</div>`))
+            .addTo(map);
+          logEventMarkers.push(m);
         });
       };
 
-      window.toggleRecAndInstruments = async function(opts) {
+window.toggleRecAndInstruments = async function(opts) {
         const navMode = !!(opts && opts.navMode);
         document.getElementById("rec-pop")?.classList.remove("open");
+
         if (!window.__recActive) {
-          window.__recActive = true; window.__recTrack = []; window.__recEvents = [];
-          recStartTime = Date.now(); recLastPush = 0; window.__recLastWxAt = 0; recLastPoint = null; recLastTickMs = recStartTime;
-          recUnderwayMs = 0; recHoldMs = 0; recMaxSog = 0; recSogSum = 0; recSogCount = 0; recDistanceNm = 0; recWeatherStart = null;
+          window.__recActive = true;
+          window.__recTrack = [];
+          window.__recEvents = [];
+          recStartTime = Date.now();
+          recLastPush = 0;
+          window.__recLastWxAt = 0;
+          recLastPoint = null;
+          recLastTickMs = recStartTime;
+          recUnderwayMs = 0;
+          recHoldMs = 0;
+          recMaxSog = 0;
+          recSogSum = 0;
+          recSogCount = 0;
+          recDistanceNm = 0;
+          recWeatherStart = null;
+
           syncRecButtonUI();
           recordTrackPoint(userCoords[0], userCoords[1], parseFloat(liveSog) || 0, liveHdg);
-          recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
-          if (typeof window.openInstruments === "function") window.openInstruments({ navMode });
+recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
+          window.openInstruments({ navMode });
           window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
           return;
         }
+
+        // Zatrzymanie i zapis rejsu
         recordTrackPoint(userCoords[0], userCoords[1], parseFloat(liveSog) || 0, liveHdg);
-        const endTime = Date.now(), weatherEnd = await fetchWeatherAt(userCoords[0], userCoords[1]);
+        const endTime = Date.now();
+        const weatherEnd = await fetchWeatherAt(userCoords[0], userCoords[1]);
+
         const trip = {
-          id: "trip_" + endTime, name: "Rejs " + new Date(recStartTime).toLocaleDateString("pl-PL"),
-          startIso: new Date(recStartTime).toISOString(), endIso: new Date(endTime).toISOString(),
-          distanceNm: Number(recDistanceNm.toFixed(2)), underwayMs: recUnderwayMs, holdMs: recHoldMs,
-          maxSog: Number(recMaxSog.toFixed(1)), avgSog: recSogCount ? Number((recSogSum / recSogCount).toFixed(1)) : 0,
-          points: window.__recTrack.slice(), events: window.__recEvents.slice(), weatherStart: recWeatherStart, weatherEnd
+          id: "trip_" + endTime,
+          name: "Rejs " + new Date(recStartTime).toLocaleDateString("pl-PL"),
+          startIso: new Date(recStartTime).toISOString(),
+          endIso: new Date(endTime).toISOString(),
+          distanceNm: Number(recDistanceNm.toFixed(2)),
+          underwayMs: recUnderwayMs,
+          holdMs: recHoldMs,
+          maxSog: Number(recMaxSog.toFixed(1)),
+          avgSog: recSogCount ? Number((recSogSum / recSogCount).toFixed(1)) : 0,
+          points: window.__recTrack.slice(),
+          events: window.__recEvents.slice(),
+          weatherStart: recWeatherStart,
+          weatherEnd: weatherEnd
         };
+
         try {
           const cur = JSON.parse(localStorage.getItem(LOGBOOK_KEY) || "[]");
           cur.unshift(trip);
           localStorage.setItem(LOGBOOK_KEY, JSON.stringify(cur.slice(0, 50)));
         } catch (_) {}
-        window.__recActive = false; recLastTickMs = null; window.__navActive = false;
+
+window.__recActive = false;
+        recLastTickMs = null;
         syncRecButtonUI();
+        window.__navActive = false;
+        syncNavStateUI();
         window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
-        window.dispatchEvent(new CustomEvent("nawiplex:nav-state", { detail: { navActive: false, recActive: false } }));
-      };
+        };
+      // <<< END: REC + LOGBOOK FUNCTIONS <<<
+      
+window.__navActive = false;
+
+      function syncNavStateUI() {
+        const navBtn = document.getElementById("btn-nawig-active");
+        if (navBtn) navBtn.classList.toggle("active", Boolean(window.__navActive && window.__recActive));
+        window.dispatchEvent(new CustomEvent("nawiplex:nav-state", {
+          detail: { navActive: Boolean(window.__navActive), recActive: Boolean(window.__recActive) }
+        }));
+      }
 
       window.drawActiveRouteOnMap = function(route) {
         if (!map || !map.isStyleLoaded() || !route || !Array.isArray(route.wps) || route.wps.length < 2) return;
-        const geo = { type: "Feature", geometry: { type: "LineString", coordinates: route.wps } };
-        if (map.getSource("orca-active-route-src")) map.getSource("orca-active-route-src").setData(geo);
-        else {
+        const geo = {
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: route.wps }
+        };
+        if (map.getSource("orca-active-route-src")) {
+          map.getSource("orca-active-route-src").setData(geo);
+        } else {
           map.addSource("orca-active-route-src", { type: "geojson", data: geo });
-          map.addLayer({ id: "orca-active-route-line", type: "line", source: "orca-active-route-src", paint: { "line-color": "#16a34a", "line-width": 4, "line-dasharray": [2, 1] } });
+          map.addLayer({
+            id: "orca-active-route-line",
+            type: "line",
+            source: "orca-active-route-src",
+            paint: { "line-color": "#16a34a", "line-width": 4, "line-dasharray": [2, 1] }
+          });
         }
       };
-
-      window.clearActiveRouteOnMap = function() {
-        window.__orcaActiveRoute = null; window.__navActive = false;
-        if (map && map.getLayer("orca-active-route-line")) map.removeLayer("orca-active-route-line");
-        if (map && map.getSource("orca-active-route-src")) map.removeSource("orca-active-route-src");
-        window.dispatchEvent(new CustomEvent("nawiplex:nav-state", { detail: { navActive: false, recActive: Boolean(window.__recActive) } }));
+window.clearActiveRouteOnMap = function() {
+        window.__orcaActiveRoute = null;
+        window.__navActive = false;
+        if (!map) return;
+        if (map.getLayer("orca-active-route-line")) map.removeLayer("orca-active-route-line");
+        if (map.getSource("orca-active-route-src")) map.removeSource("orca-active-route-src");
+        syncNavStateUI();
       };
-
-      window.startNavigationWithRec = async function(route) {
+window.startNavigationWithRec = async function(route) {
         if (route && Array.isArray(route.wps) && route.wps.length >= 2) {
           const prev = window.__orcaActiveRoute || {};
           window.__orcaActiveRoute = {
-            ...prev, ...route,
+            ...prev,
+            ...route,
             wps: route.wps.map(p => [p[0], p[1]]),
             forecast: route.forecast || prev.forecast || null,
             sunsetIso: route.sunsetIso || prev.sunsetIso || null,
@@ -782,39 +1760,30 @@
           };
         }
         window.__navActive = true;
-        if (!window.__recActive) await window.toggleRecAndInstruments({ navMode: true });
-        else if (typeof window.openInstruments === "function") window.openInstruments({ navMode: true });
-        window.drawActiveRouteOnMap(window.__orcaActiveRoute);
-        window.dispatchEvent(new CustomEvent("nawiplex:nav-state", { detail: { navActive: true, recActive: Boolean(window.__recActive) } }));
-      };
 
-      window.stopGPSWatch = function() {
-        if (gpsWatchId != null && "geolocation" in navigator) {
-          navigator.geolocation.clearWatch(gpsWatchId);
-          gpsWatchId = null;
+if (!window.__recActive) {
+          await window.toggleRecAndInstruments({ navMode: true });
+        } else {
+          window.openInstruments({ navMode: true });
         }
-      };
-window.stopGPSWatch = function() {
-        if (gpsWatchId != null && "geolocation" in navigator) {
-          navigator.geolocation.clearWatch(gpsWatchId);
-          gpsWatchId = null;
+
+        if (typeof window.drawActiveRouteOnMap === "function") {
+          window.drawActiveRouteOnMap(window.__orcaActiveRoute);
         }
+        window.updateInstrumentsNav();
+        syncNavStateUI();
       };
 
-      // ◄── TUTAJ WKLEJ MOSTEK (window.openModule, window.closeDrawer, window.openInstruments)
-
-
-      window.NAWI_HOST = {
-        getMap: () => map,
-        getUserCoords: () => userCoords,
-        getTelemetry: () => ({
-          coords: userCoords, sog: liveSog, cog: liveCog, hdg: liveHdg,
-          fmtLat: formatCoord(userCoords[1], true), fmtLon: formatCoord(userCoords[0], false)
-        }),
-        haversineNm
+      window.stopNavigationAndRec = async function() {
+        window.__navActive = false;
+        if (window.__recActive) {
+          await window.toggleRecAndInstruments();
+        }
+        syncNavStateUI();
       };
-
-      if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      }
     }
   </script>
 </body>
