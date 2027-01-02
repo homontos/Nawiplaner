@@ -1693,17 +1693,33 @@ if (!window.__recLastWxAt || now - window.__recLastWxAt >= 15 * 60 * 1000) {
         });
         window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
       };
-window.addLogMobEvent = function(coords, noteText) {
-        if (!window.__recActive) return;
+window.__pendingLogEvents = window.__pendingLogEvents || [];
+
+      function pushRecLogEvent(type, coords, noteText) {
         const c = Array.isArray(coords) && coords.length >= 2 ? coords : userCoords;
-        window.__recEvents.push({
-          type: "MOB",
-          text: noteText || "Zaznaczono MOB",
+        const ev = {
+          type,
+          text: noteText || type,
           lon: Number(c[0]),
           lat: Number(c[1]),
           t: new Date().toISOString()
-        });
-        window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
+        };
+        if (window.__recActive) {
+          window.__recEvents = window.__recEvents || [];
+          window.__recEvents.push(ev);
+          window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
+        } else {
+          window.__pendingLogEvents.push(ev);
+          if (window.__pendingLogEvents.length > 50) window.__pendingLogEvents.shift();
+        }
+      }
+
+      window.addLogMobEvent = function(coords, noteText) {
+        pushRecLogEvent("MOB", coords, noteText || "Zaznaczono MOB");
+      };
+
+      window.addLogAnchorEvent = function(coords, noteText) {
+        pushRecLogEvent("KOTWICA", coords, noteText || "Rzucono kotwicę");
       };
       window.clearLogbookMapTrack = function() {
         logEventMarkers.forEach(m => m.remove());
@@ -1767,9 +1783,13 @@ window.toggleRecAndInstruments = async function(opts) {
         document.getElementById("rec-pop")?.classList.remove("open");
 
         if (!window.__recActive) {
-          window.__recActive = true;
+window.__recActive = true;
           window.__recTrack = [];
-          window.__recEvents = [];
+          const cutoff = Date.now() - 60000;
+          window.__recEvents = (window.__pendingLogEvents || []).filter(
+            e => new Date(e.t).getTime() >= cutoff
+          );
+          window.__pendingLogEvents = [];
           recStartTime = Date.now();
           recLastPush = 0;
           window.__recLastWxAt = 0;
