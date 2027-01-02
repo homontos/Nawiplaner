@@ -1465,12 +1465,31 @@ window.__orcaLastPos = window.__orcaLastPos || null;
         }
       };
 
-      window.GPS_SERVICE?.startWatch();
-      window.GPS_SERVICE?.subscribe((fix) => {
-        userCoords = [fix.lon, fix.lat];
-        liveSog = fix.sogKt.toFixed(1);
-        liveCog = fix.cog != null ? String(fix.cog).padStart(3, "0") : "---";
-        if (fix.hdg != null) liveHdg = fix.hdg;
+function applyGpsFix(lon, lat, sogKt, cogDeg, hdgDeg, accuracy) {
+        const nLon = Number(lon);
+        const nLat = Number(lat);
+        if (Number.isNaN(nLon) || Number.isNaN(nLat)) return;
+
+        userCoords = [nLon, nLat];
+        const sogNum = sogKt != null && !Number.isNaN(Number(sogKt)) ? Number(sogKt) : 0;
+        liveSog = sogNum.toFixed(1);
+        liveCog = cogDeg != null && !Number.isNaN(Number(cogDeg))
+          ? String(Math.round(Number(cogDeg))).padStart(3, "0")
+          : "---";
+        if (hdgDeg != null && !Number.isNaN(Number(hdgDeg))) liveHdg = Number(hdgDeg);
+
+        const pos = {
+          coords: {
+            longitude: nLon,
+            latitude: nLat,
+            accuracy: accuracy ?? 15,
+            heading: cogDeg ?? null,
+            speed: sogNum / 1.94384
+          },
+          timestamp: Date.now()
+        };
+        window.__orcaLastPos = pos;
+        window.dispatchEvent(new CustomEvent("orca:pos", { detail: pos }));
 
         const hudSog = document.getElementById("hud-sog");
         if (hudSog) hudSog.textContent = `${liveSog} kt`;
@@ -1478,8 +1497,21 @@ window.__orcaLastPos = window.__orcaLastPos || null;
         if (iSog) iSog.textContent = liveSog;
 
         applyCourseToHud();
-        recordTrackPoint(fix.lon, fix.lat, fix.sogKt, fix.cog);
-      });
+        recordTrackPoint(nLon, nLat, sogNum, cogDeg);
+      }
+
+      if (window.GPS_SERVICE && typeof window.GPS_SERVICE.subscribe === "function") {
+        window.GPS_SERVICE.startWatch?.();
+        window.GPS_SERVICE.subscribe((fix) => {
+          applyGpsFix(fix.lon, fix.lat, fix.sogKt, fix.cog, fix.hdg, fix.accuracy);
+        });
+      } else if ("geolocation" in navigator) {
+        navigator.geolocation.watchPosition((pos) => {
+          const { latitude, longitude, accuracy, speed, heading } = pos.coords;
+          const sogKt = speed != null ? speed * 1.94384 : 0;
+          applyGpsFix(longitude, latitude, sogKt, heading, null, accuracy);
+        }, null, { enableHighAccuracy: true });
+      }
       async function updateLiveWx() {
         const c = map.getCenter();
         const apiW = "https://" + ["api", "open-meteo", "com"].join(".") + "/v1/forecast";
@@ -1728,7 +1760,6 @@ recWeatherStart = await fetchWeatherAt(userCoords[0], userCoords[1]);
           weatherEnd: weatherEnd
         };
 
-        try {
 try {
           const cur = JSON.parse(localStorage.getItem(LOGBOOK_KEY) || "[]");
           cur.unshift(trip);
@@ -1740,13 +1771,13 @@ try {
         }
         clearLiveRecLayer();
 
-window.__recActive = false;
+        window.__recActive = false;
         recLastTickMs = null;
         syncRecButtonUI();
         window.__navActive = false;
         syncNavStateUI();
         window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
-        };
+      };
       // <<< END: REC + LOGBOOK FUNCTIONS <<<
       
 window.__navActive = false;
