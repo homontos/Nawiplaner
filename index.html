@@ -126,8 +126,8 @@
 
 #orca-drawer {
   position: fixed; left: 0; right: 0; bottom: 0;
-  height: calc(40vh + 54px + var(--sb));
-  max-height: none;
+  height: auto;
+  max-height: calc(40vh + 54px + var(--sb));
   padding-bottom: calc(54px + var(--sb));
   background: var(--bg); border-top: 1px solid var(--brd);
   border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
@@ -137,8 +137,8 @@
     #orca-drawer.open { transform: translateY(0); }
     #orca-drawer.open.minimized { transform: translateY(calc(100% - 56px)); }
     #orca-drawer[data-mod="okno-pogodowe"] {
-  height: calc(40vh + 54px + var(--sb));
-  max-height: none;
+  height: auto;
+  max-height: calc(52vh + 54px + var(--sb));
 }
     .dr-grab { width: 36px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 6px auto 2px auto; }
     .dr-header {
@@ -158,8 +158,8 @@
     }
     #dr-body::-webkit-scrollbar { width: 5px; }
 #orca-drawer[data-mod="instruments"] {
-      height: calc(44vh + 54px + var(--sb));
-      max-height: none;
+      height: auto;
+      max-height: calc(44vh + 54px + var(--sb));
     }
     .inst-wrap { display: flex; flex-direction: column; margin-top: -6px; }
     .inst-dial-card {
@@ -279,9 +279,9 @@
     .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { display: none !important; }
 
 /* >>> START: POGODA 48H PRO >>> */
-    #orca-drawer[data-mod="okno-pogodowe"] {
-      height: calc(52vh + 54px + var(--sb));
-      max-height: none;
+#orca-drawer[data-mod="okno-pogodowe"] {
+      height: auto;
+      max-height: calc(52vh + 54px + var(--sb));
     }
     #dr-body {
       padding-top: 6px !important;
