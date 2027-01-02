@@ -701,12 +701,13 @@ map = new maplibregl.Map({
         return `Hipotermia: Woda ${waterTemp.toFixed(1)}°C · Umiarkowane wychłodzenie · Odczuwalna ${wc}°C`;
       }
 
-      window.setWxPoint = function(lngLat, openDrawerIfWx = false) {
+window.setWxPoint = function(lngLat, openDrawerIfWx = false) {
         if (!lngLat) return;
         wxSelectedCoords = [lngLat.lng, lngLat.lat];
         const drawer = document.getElementById("orca-drawer");
         const body = document.getElementById("dr-body");
-        if (body && (drawer?.classList.contains("open") || openDrawerIfWx)) {
+        const isWxOpen = drawer?.classList.contains("open") && drawer?.getAttribute("data-mod") === "okno-pogodowe";
+        if (body && (isWxOpen || openDrawerIfWx)) {
           window.renderWx48Strip(body);
         }
       };
@@ -937,12 +938,17 @@ const steps = [0, 12, 24, 36, 48].map(h => ({ h }));
 // <<< END: POGODA 48H PRO JS <<<
       map.on("style.load", dodajWarstwyMorskieIStatki);
 
-      map.on("load", () => {
-        ["statki-postoj", "statki-ruch"].forEach((id) => {
-          map.on("click", id, (ev) => window.pokazPopupStatku(ev.features[0].properties, ev.lngLat));
-          map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
-          map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
-        });
+map.on("style.load", () => {
+        lastDrawnKurs = null;
+        dodajWarstwyMorskieIStatki();
+        aktualizujMojaLodz();
+        if (window.__recActive && (window.__recTrack || []).length) {
+          updateLiveRecLayer();
+        }
+        if (window.__orcaActiveRoute && typeof window.drawActiveRouteOnMap === "function") {
+          window.drawActiveRouteOnMap(window.__orcaActiveRoute);
+        }
+      });
 
         map.on("click", (ev) => {
           if (activeMod && activeMod.id === "okno-pogodowe") {
@@ -1688,7 +1694,18 @@ if (!window.__recLastWxAt || now - window.__recLastWxAt >= 15 * 60 * 1000) {
         });
         window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
       };
-
+window.addLogMobEvent = function(coords, noteText) {
+        if (!window.__recActive) return;
+        const c = Array.isArray(coords) && coords.length >= 2 ? coords : userCoords;
+        window.__recEvents.push({
+          type: "MOB",
+          text: noteText || "Zaznaczono MOB",
+          lon: Number(c[0]),
+          lat: Number(c[1]),
+          t: new Date().toISOString()
+        });
+        window.dispatchEvent(new CustomEvent("nawiplex:logbook-updated"));
+      };
       window.clearLogbookMapTrack = function() {
         logEventMarkers.forEach(m => m.remove());
         logEventMarkers = [];
