@@ -2071,10 +2071,16 @@ closeBtn.onclick = () => {
         return;
       }
 
-      pickMode = false;
+pickMode = false;
       alarmMuted = false;
       maxDistSeen = 0;
+      let anchorBreachLogged = false;
       drawZone(ancPos[0], ancPos[1], true);
+      const { r: startR, az: startAz, sw: startSw } = syncMeta();
+      window.addLogAnchorEvent?.(
+        ancPos,
+        `Rzucono kotwicę (promień ${startR} m, azymut ${startAz}°, łuk ${startSw}°)`
+      );
 
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -2114,6 +2120,10 @@ closeBtn.onclick = () => {
             setZoneColor(true);
             const reason = d > r ? `LIMIT ${r} m` : `POZA ŁUKIEM ${sw}°`;
             statusEl.innerHTML = `<span style="color:#dc2626;font-weight:800;">ALARM! ${reason} · ${d} m (namiar ${String(brg).padStart(3,'0')}°, max ${maxDistSeen} m)</span>`;
+           if (!anchorBreachLogged) {
+              anchorBreachLogged = true;
+              window.addLogAnchorEvent?.(cur, `ALARM kotwicy: ${reason} · ${d} m`);
+            }
             if (!alarmMuted && !isAlarm) {
               isAlarm = true;
               flashEl.style.display = 'block';
@@ -2124,6 +2134,7 @@ closeBtn.onclick = () => {
             syncMainBtn();
           } else {
             alarmMuted = false;
+            anchorBreachLogged = false;
             stopAlarmEffects();
             setZoneColor(false);
             syncMainBtn();
@@ -2848,7 +2859,10 @@ closeBtn.onclick = () => {
       }
     }
 
-    function deactivateMob() {
+function deactivateMob() {
+      if (mobActive && mobCoords && typeof window.addLogMobEvent === 'function') {
+        window.addLogMobEvent(mobCoords, 'Zakończono MOB');
+      }
       mobActive = false;
       mobCoords = null;
       mobStartedAt = null;
