@@ -61,12 +61,21 @@
   window.GPS_SERVICE = {
     getLastFix: () => lastFix,
     subscribe(fn) { listeners.add(fn); if (lastFix) fn(lastFix); return () => listeners.delete(fn); },
-    ingest(lon, lat, accuracy, speedMs, headingDeg, ts) { const fix = normalizeFix(lon, lat, accuracy, speedMs, headingDeg, ts); emit(fix); return fix; },
-    startWatch() {
+ingest(lon, lat, accuracy, speedMs, headingDeg, ts) {
+      const fix = normalizeFix(lon, lat, accuracy, speedMs, headingDeg, ts);
+      if (!fix) return null;
+      emit(fix);
+      return fix;
+    },
+   startWatch() {
       bindCompass();
       if (!('geolocation' in navigator) || watchId !== null) return;
       watchId = navigator.geolocation.watchPosition(
-        (pos) => { const c = pos.coords; emit(normalizeFix(c.longitude, c.latitude, c.accuracy, c.speed, c.heading, pos.timestamp || Date.now())); },
+        (pos) => {
+          const c = pos.coords;
+          const fix = normalizeFix(c.longitude, c.latitude, c.accuracy, c.speed, c.heading, pos.timestamp || Date.now());
+          if (fix) emit(fix);
+        },
         () => {}, { enableHighAccuracy: true, maximumAge: 1500, timeout: 10000 }
       );
     },
@@ -75,7 +84,13 @@
       return new Promise((resolve, reject) => {
         if (!('geolocation' in navigator)) return lastFix ? resolve(lastFix) : reject(new Error('Brak GPS'));
         navigator.geolocation.getCurrentPosition(
-          (pos) => { const c = pos.coords; resolve(normalizeFix(c.longitude, c.latitude, c.accuracy, c.speed, c.heading, pos.timestamp || Date.now())); },
+          (pos) => {
+            const c = pos.coords;
+            const fix = normalizeFix(c.longitude, c.latitude, c.accuracy, c.speed, c.heading, pos.timestamp || Date.now());
+            if (fix) resolve(fix);
+            else if (lastFix) resolve(lastFix);
+            else reject(new Error('Nieprawidłowy fix GPS'));
+          },
           (err) => (lastFix ? resolve(lastFix) : reject(err)), { enableHighAccuracy: true, maximumAge: 2000, timeout: timeoutMs }
         );
       });
